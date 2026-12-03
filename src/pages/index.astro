@@ -1,0 +1,84 @@
+---
+import '@fontsource/instrument-serif/latin-400.css';
+import '@fontsource/instrument-serif/latin-400-italic.css';
+import '@fontsource-variable/dm-sans/wght.css';
+import '../styles/site.css';
+import meeting from '../data/meeting.json';
+import { clock, defaultQuery } from '../lib/search';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const ruler = [0, 300000, 600000, 900000, meeting.duration];
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Search overlapping speech in the AMI ES2002a meeting and listen to the matches in context." />
+  <link rel="icon" href={base + 'favicon.svg'} type="image/svg+xml" />
+  <title>David Search · ES2002a</title>
+</head>
+<body>
+  <main>
+    <header class="search-head">
+      <h1 aria-label="David Search">david <i>search</i></h1>
+      <form id="search-form" role="search">
+        <svg class="lens" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="6.7"/><path d="m15.7 15.7 4.8 4.8"/></svg>
+        <input id="query" name="q" type="search" autocomplete="off" aria-label="Search the meeting" placeholder="Search for overlapping speech" value={defaultQuery} />
+        <button class="submit" type="submit">Search</button>
+      </form>
+      <div class="suggestions"><span>Try</span>
+        <button type="button" data-query="Overlap over 1 second">Overlap over 1s</button>
+        <span aria-hidden="true" class="separator">/</span>
+        <button type="button" data-query="Three speakers at once">Three speakers at once</button>
+      </div>
+    </header>
+
+    <section class="meeting" aria-labelledby="meeting-title">
+      <div class="corpus-line"><a href="https://groups.inf.ed.ac.uk/ami/corpus/">AMI Meeting Corpus</a><span class="slash">/</span><span class="code">ES2002a</span></div>
+      <div class="meeting-heading"><h2 id="meeting-title">Design team kickoff</h2><span class="meeting-facts">Edinburgh <span>·</span> 4 speakers</span></div>
+      <div class="player" aria-label="Meeting audio player">
+        <audio id="audio" preload="metadata" src={base + 'audio/ES2002a.m4a'}></audio>
+        <div class="transport">
+          <button id="play" class="play" type="button" aria-label="Play meeting">
+            <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path class="play-shape" d="M8 5.3c0-.7.8-1.1 1.4-.7l10 6.7a.85.85 0 0 1 0 1.4l-10 6.7c-.6.4-1.4 0-1.4-.7z"/><path class="pause-shape" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+          </button>
+          <div class="play-label"><strong>Full meeting</strong><span class="timer"><span id="elapsed">0:00</span><span class="time-divider">/</span>{clock(meeting.duration)}</span></div>
+          <div class="legend"><i></i> Matching regions</div>
+        </div>
+        <div class="timeline">
+          <div class="plot" id="plot">
+            <svg viewBox="0 0 960 60" preserveAspectRatio="none" aria-hidden="true" class="wave">
+              {meeting.waveform.map((v, i) => <rect x={2 * i} y={30 - Math.max(1.2, v * .265)} width="1.35" height={2 * Math.max(1.2, v * .265)} rx=".65" />)}
+            </svg>
+            <div id="bands" aria-hidden="true"></div>
+            <div id="playhead" aria-hidden="true"></div>
+            <input type="range" id="seek" min="0" max={meeting.duration} step="10" value="0" aria-label="Seek within full meeting" aria-valuetext="0 minutes 0 seconds" />
+          </div>
+          <div class="ruler" aria-hidden="true">{ruler.map((t, i) => <span class:list={[i === 0 && 'first', i === ruler.length - 1 && 'last']} style={`left:${100 * t / meeting.duration}%`}>{clock(t)}</span>)}</div>
+        </div>
+        <p id="audio-error" role="status" hidden></p>
+      </div>
+    </section>
+
+    <section class="matches" aria-labelledby="matches-title">
+      <div class="matches-head"><h2 id="matches-title">Matching passages</h2><span id="count" class="count" role="status"></span></div>
+      <p id="empty" class="empty" hidden></p>
+      <ol id="results"></ol>
+      <nav id="pages" aria-label="Result pages" hidden>
+        <button id="previous" type="button">Previous</button><span id="page-range"></span><button id="next" type="button">Next</button>
+      </nav>
+    </section>
+    <footer>
+      <span>Audio &amp; transcript from the <a href="https://groups.inf.ed.ac.uk/ami/corpus/">AMI Meeting Corpus</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
+      <details><summary>About the data</summary>
+        <p>The full ES2002a headset mix is encoded as AAC. Highlights mark continuous intervals when aligned words from two or more speakers coincide. Word boundaries are estimates. Transcript fragments include surrounding words for context.</p>
+        <a href="https://groups.inf.ed.ac.uk/ami/corpus/transcription.shtml">Transcription methods</a> · <a href={base + 'AMI-LICENCE.txt'}>Corpus license</a>
+      </details>
+    </footer>
+    <noscript>Enable JavaScript to search and use the meeting timeline.</noscript>
+  </main>
+  <script>
+    import '../lib/player';
+  </script>
+</body>
+</html>
