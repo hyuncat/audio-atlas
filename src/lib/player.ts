@@ -1,3 +1,5 @@
+import { meetingWaveform } from './waveform';
+import { meetingTransport } from './transport';
 import meeting from '../data/meeting.json';
 import { clock, defaultQuery, search, type Passage } from './search';
 
@@ -9,7 +11,6 @@ const play = element<HTMLButtonElement>('play');
 const query = element<HTMLInputElement>('query');
 const form = element<HTMLFormElement>('search-form');
 const seek = element<HTMLInputElement>('seek');
-const timeline = element('plot');
 const bands = element('bands');
 const results = element<HTMLOListElement>('results');
 const pages = element('pages');
@@ -18,137 +19,87 @@ const next = element<HTMLButtonElement>('next');
 const empty = element('empty');
 const error = element('audio-error');
 const duration = meeting.duration;
+const waveform = meetingWaveform(duration, meeting.waveform);
 const pageSize = 8;
 let hits: Passage[] = [];
 let page = 0;
 let selected: Passage | undefined;
-let pendingTime: number | null = null;
-let frame = 0;
-
-let preparation: Promise<void> | undefined;
-let playRequest = 0;
-
-async function prepareAudio() {
-  // A complete local blob supports random access even on static hosts that ignore Range.
-  const response = await fetch(audio.dataset.source!);
-  if (!response.ok) throw new Error('Audio download failed');
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob.slice(0, blob.size, 'audio/mp4'));
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const events = new AbortController();
-      audio.addEventListener('loadedmetadata', () => {
-        events.abort();
-        resolve();
-      }, { signal: events.signal });
-      audio.addEventListener('error', () => {
-        events.abort();
-        reject(new Error('Audio could not be decoded'));
-      }, { signal: events.signal });
-      audio.src = url;
-    });
-  } catch (error) {
-    URL.revokeObjectURL(url);
-    throw error;
-  }
-}
-
-async function playAudio() {
-  const request = ++playRequest;
-  error.hidden = true;
-  const label = element('player-label');
-  if (!preparation) {
-    label.textContent = 'Loading audio…';
-    preparation = prepareAudio().catch(reason => {
-      preparation = undefined;
-      throw reason;
-    });
-  }
-  try {
-    await preparation;
-    if (request !== playRequest) return;
-    if (pendingTime !== null) {
-      audio.currentTime = pendingTime / 1000;
-      pendingTime = null;
-    }
-    await audio.play();
-  } catch (reason) {
-    if (request !== playRequest || (reason instanceof DOMException && reason.name === 'AbortError')) return;
-    error.textContent = 'Playback could not start. Press play to try again.';
-    error.hidden = false;
-  } finally {
-    if (request === playRequest) label.textContent = 'Full meeting';
-  }
-}
-function seekTo(ms: number) {
-  const safeTime = Math.max(0, Math.min(duration, ms));
-  if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
-    pendingTime = null;
-    audio.currentTime = safeTime / 1000;
-  } else {
-    pendingTime = safeTime;
-  }
-  paintTime(safeTime);
-}
-audio.addEventListener('error', () => {
-  error.textContent = 'The meeting audio could not load. Reload the page to try again.';
-  error.hidden = false;
+const playback = meetingTransport(audio, duration, paint, message => {
+  error.textContent = message;
+  error.hidden = !message;
 });
-function jump(hit: Passage, reveal = false) {
-  selected = hit;
-  if (reveal) {
-    page = Math.floor(hits.indexOf(hit) / pageSize);
-    renderPage();
-  }
-  seekTo(hit.start);
-  playAudio();
+interface Row {
+  hit: Passage;
+  row: HTMLLIElement;
+  button: HTMLButtonElement;
+  slider: HTMLInputElement;
+  elapsed: HTMLElement;
 }
-function paintSelection() {
-  for (const button of results.querySelectorAll<HTMLButtonElement>('.passage')) {
-    const chosen = Number(button.dataset.start) === selected?.start;
-    button.classList.toggle('selected', chosen);
-    if (chosen) button.setAttribute('aria-current', 'true');
-    else button.removeAttribute('aria-current');
-  }
-  for (const mark of bands.children) {
-    (mark as HTMLElement).classList.toggle('selected', Number((mark as HTMLElement).dataset.start) === selected?.start);
-  }
-}
-function paintTime(ms = pendingTime ?? (audio.currentTime * 1000)) {
-  const time = clock(ms);
-  const elapsed = element('elapsed');
-  if (elapsed.textContent !== time) elapsed.textContent = time;
-  seek.value = String(ms);
-  seek.setAttribute('aria-valuetext', time + ' of ' + clock(duration));
-  element('playhead').style.left = (100 * ms / duration) + '%';
-  const current = hits.find(hit => hit.start <= ms && ms < hit.end);
-  if (current) selected = current;
-  // Selection stays visible after a short match ends so listeners can read it.
+const rows: Row[] = [];
+
+function paint(jump: boolean) {
+  const { position, playing, clip } = playback;
+  element('elapsed').textContent = clock(position);
+  element('player-label').textContent = playback.loading ? 'Loading audio…' : 'Full meeting';
+  seek.value = String(position);
+  seek.setAttribute('aria-valuetext', clock(position, true) + ' of ' + clock(duration));
+  play.classList.toggle('playing', playing);
+  play.setAttribute('aria-label', playing ? 'Pause playback' : 'Play full meeting');
+  selected = clip ?? hits.find(hit => hit.start <= position && position < hit.end);
+  waveform.position(position, jump);
+  waveform.selection(selected);
   if (bands.dataset.active !== String(selected?.start)) {
-    paintSelection();
+    for (const mark of bands.children) {
+      mark.classList.toggle('selected', (mark as HTMLElement).dataset.start === String(selected?.start));
+    }
     bands.dataset.active = String(selected?.start);
   }
+  for (const r of rows) {
+    const active = clip === r.hit;
+    const within = r.hit === selected;
+    const offset = active || within ? Math.max(0, Math.min(position - r.hit.start, r.hit.end - r.hit.start)) : 0;
+    const seconds = (offset / 1000).toFixed(2);
+    r.row.classList.toggle('selected', within);
+    r.button.classList.toggle('playing', active && playing);
+    r.button.setAttribute('aria-label', (active && playing ? 'Pause passage at ' : 'Play passage at ') + clock(r.hit.start, true));
+    r.elapsed.textContent = seconds;
+    r.slider.value = String(Math.round(offset));
+    r.slider.setAttribute('aria-valuetext', seconds + ' seconds of ' + ((r.hit.end - r.hit.start) / 1000).toFixed(2));
+  }
 }
-function tick() {
-  paintTime();
-  if (!audio.paused && !audio.ended) frame = requestAnimationFrame(tick);
-}
-play.addEventListener('click', () => audio.paused ? playAudio() : audio.pause());
-audio.addEventListener('play', () => {
-  play.setAttribute('aria-label', 'Pause meeting');
-  play.classList.add('playing');
-  cancelAnimationFrame(frame);
-  tick();
-});
-audio.addEventListener('pause', () => {
-  play.setAttribute('aria-label', 'Play meeting');
-  play.classList.remove('playing');
-  cancelAnimationFrame(frame);
-  paintTime();
-});
-audio.addEventListener('timeupdate', () => paintTime());
-audio.addEventListener('seeked', () => paintTime());
 
+play.addEventListener('click', () => {
+  if (playback.playing) void playback.set(playback.clip, playback.position, false);
+  else void playback.set(null, playback.position, true);
+});
+
+// Scrubbing previews the position immediately, then resumes only if audio was playing.
+function connectSeek(slider: HTMLInputElement, clip: Passage | null) {
+  const from = clip?.start ?? 0;
+  let resume: boolean | undefined;
+  slider.addEventListener('input', () => {
+    resume ??= playback.playing;
+    void playback.set(clip, from + Number(slider.value), false);
+  });
+  slider.addEventListener('change', () => {
+    const offset = Number(slider.value);
+    if (resume && offset < Number(slider.max)) void playback.set(clip, from + offset, true);
+    resume = undefined;
+  });
+  slider.addEventListener('click', () => {
+    if (clip && playback.clip !== clip) void playback.set(clip, from + Number(slider.value), false);
+  });
+  slider.addEventListener('pointercancel', () => { resume = undefined; });
+  slider.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    event.preventDefault();
+    const step = clip ? Math.max(1, Math.min(100, Math.round((clip.end - clip.start) / 20))) : 5000;
+    const direction = ['ArrowRight', 'ArrowUp'].includes(event.key) ? 1 : -1;
+    const offset = Math.max(0, Math.min(Number(slider.max), Number(slider.value) + direction * step));
+    void playback.set(clip, from + offset, playback.playing && offset < Number(slider.max));
+  });
+}
+connectSeek(seek, null);
 function make(tag: string, className: string, value: string) {
   const node = document.createElement(tag);
   node.className = className;
@@ -157,16 +108,13 @@ function make(tag: string, className: string, value: string) {
 }
 function renderPage() {
   results.replaceChildren();
+  rows.length = 0;
   for (const hit of hits.slice(page * pageSize, (page + 1) * pageSize)) {
     const row = document.createElement('li');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'passage';
-    button.dataset.start = String(hit.start);
+    row.className = 'passage';
     const start = clock(hit.start, true);
-    const length = ((hit.end - hit.start) / 1000).toFixed(2) + ' s';
-    button.setAttribute('aria-label', 'Play passage at ' + start + ', ' + length + ' overlap, speakers ' + hit.voices.map(v => v.speaker).join(', '));
-    const time = make('span', 'stamp', start);
+    const length = hit.end - hit.start;
+    const stamp = make('span', 'stamp', start);
     const transcript = make('span', 'transcript', '');
     for (const voice of hit.voices) {
       const line = make('span', 'voice', '');
@@ -179,20 +127,43 @@ function renderPage() {
       line.append(speaker, words);
       transcript.append(line);
     }
-    const lengthLabel = make('span', 'length', length);
-    lengthLabel.title = 'Duration of overlap';
-    button.append(time, transcript, lengthLabel);
-    button.addEventListener('click', () => jump(hit));
-    row.append(button);
+    const controls = make('div', 'clip-controls', '');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'clip-play';
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.className = 'clip-seek';
+    slider.min = '0';
+    slider.step = '1';
+    slider.max = String(length);
+    slider.value = '0';
+    slider.setAttribute('aria-label', 'Seek in passage at ' + start);
+    const elapsed = make('span', '', '0.00');
+    const time = make('span', 'clip-time', '');
+    time.append(elapsed, ' / ' + (length / 1000).toFixed(2) + ' s');
+    controls.append(button, slider, time);
+    function toggle() {
+      const same = playback.clip === hit;
+      void playback.set(hit, same ? playback.position : hit.start, !(same && playback.playing));
+    }
+    button.addEventListener('click', toggle);
+    row.addEventListener('click', event => {
+      if (!controls.contains(event.target as Node)) toggle();
+    });
+    connectSeek(slider, hit);
+    row.append(stamp, transcript, controls);
     results.append(row);
+    rows.push({ hit, row, button, slider, elapsed });
   }
   pages.hidden = hits.length <= pageSize;
   previous.disabled = page === 0;
   next.disabled = (page + 1) * pageSize >= hits.length;
   element('page-range').textContent = (page * pageSize + 1) + '–' + Math.min(hits.length, (page + 1) * pageSize) + ' of ' + hits.length;
-  paintSelection();
+  paint(false);
 }
 function goPage(offset: number) {
+  if (playback.clip) void playback.set(null, playback.position, false);
   page += offset;
   renderPage();
   const heading = element('matches-title');
@@ -207,7 +178,9 @@ function run(text: string, updateAddress: boolean) {
   query.value = text;
   const found = search(text, meeting.tiers);
   hits = found ?? [];
+  if (playback.clip) void playback.set(null, playback.position, false);
   selected = undefined;
+  waveform.matches(hits);
   page = 0;
   const total = hits.length;
   element('count').textContent = total + (total === 1 ? ' match' : ' matches');
@@ -230,8 +203,10 @@ function run(text: string, updateAddress: boolean) {
     url.searchParams.set('q', text);
     if (url.href !== location.href) history.pushState(null, '', url);
   }
+  if (!playback.playing && hits.length && !hits.some(hit => hit.start <= playback.position && playback.position < hit.end)) {
+    void playback.set(null, hits[0].start, false);
+  }
   renderPage();
-  paintTime();
 }
 form.addEventListener('submit', event => { event.preventDefault(); run(query.value.trim(), true); });
 for (const option of document.querySelectorAll<HTMLButtonElement>('button[data-query]')) {
@@ -240,51 +215,3 @@ for (const option of document.querySelectorAll<HTMLButtonElement>('button[data-q
 const queryFromAddress = () => new URL(location.href).searchParams.get('q') ?? defaultQuery;
 window.addEventListener('popstate', () => run(queryFromAddress(), false));
 run(queryFromAddress(), false);
-
-// The same surface supports scrubbing and selecting narrow, sub-pixel matches.
-let pressX: number | null = null;
-let dragged = false;
-function position(x: number) {
-  const rect = timeline.getBoundingClientRect();
-  return Math.max(0, Math.min(1, (x - rect.left) / rect.width)) * duration;
-}
-function nearestHit(ms: number) {
-  const radius = 3 * duration / timeline.getBoundingClientRect().width;
-  let nearest: Passage | undefined;
-  let distance = Infinity;
-  for (const hit of hits) {
-    const gap = Math.max(hit.start - ms, ms - hit.end, 0);
-    if (gap < distance && gap <= radius) { nearest = hit; distance = gap; }
-  }
-  return nearest;
-}
-seek.addEventListener('pointerdown', event => {
-  if (event.button !== 0 || !event.isPrimary) return;
-  event.preventDefault();
-  seek.focus({preventScroll: true});
-  seek.setPointerCapture(event.pointerId);
-  pressX = event.clientX;
-  dragged = false;
-});
-seek.addEventListener('pointermove', event => {
-  if (pressX === null) return;
-  if (Math.abs(event.clientX - pressX) > 3) dragged = true;
-  if (dragged) seekTo(position(event.clientX));
-});
-seek.addEventListener('pointerup', event => {
-  if (pressX === null) return;
-  pressX = null;
-  const time = position(event.clientX);
-  const hit = !dragged && nearestHit(time);
-  if (hit) jump(hit, true);
-  else seekTo(time);
-});
-seek.addEventListener('pointercancel', () => { pressX = null; });
-seek.addEventListener('input', () => seekTo(Number(seek.value)));
-seek.addEventListener('keydown', event => {
-  if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
-    event.preventDefault();
-    const forward = event.key === 'ArrowRight' || event.key === 'ArrowUp';
-    seekTo(Number(seek.value) + (forward ? 5000 : -5000));
-  }
-});

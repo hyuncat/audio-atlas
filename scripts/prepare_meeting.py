@@ -74,11 +74,13 @@ def passages(words, changes, minimum):
     return result
 
 
-def audio_envelope(source, bins=480):
+def audio_envelope(source):
     with wave.open(str(source)) as audio:
         if (audio.getnchannels(), audio.getsampwidth()) != (1, 2):
             raise ValueError("Expected AMI's mono 16-bit PCM headset mix")
         frames = audio.getnframes()
+        # 25 ms per bin resolves short events in a 30-second viewport.
+        bins = math.ceil(frames / (audio.getframerate() * .025))
         levels = []
         for i in range(bins):
             count = frames * (i + 1) // bins - frames * i // bins
@@ -90,6 +92,21 @@ def audio_envelope(source, bins=480):
             levels.append(math.sqrt(sum(v * v for v in samples) / count))
         peak = sorted(levels)[int(bins * .98)]
         return round(1000 * frames / audio.getframerate()), [round(100 * min(1, v / peak) ** .65) for v in levels]
+
+
+def write_clips(source, tiers, directory):
+    """Cut exact PCM excerpts, including clips too short for a media timer."""
+    directory.mkdir(parents=True, exist_ok=True)
+    bounds = {(p["start"], p["end"]) for tier in tiers.values() for p in tier}
+    with wave.open(str(source)) as audio:
+        rate = audio.getframerate()
+        for start, end in sorted(bounds):
+            first = round(start * rate / 1000)
+            last = round(end * rate / 1000)
+            audio.setpos(first)
+            with wave.open(str(directory / f"{start}-{end}.wav"), "wb") as clip:
+                clip.setparams(audio.getparams())
+                clip.writeframes(audio.readframes(last - first))
 
 
 def main():
@@ -106,6 +123,7 @@ def main():
     assert all(0 <= p["start"] < p["end"] <= duration for tier in tiers.values() for p in tier)
     output = ROOT / "public" / "audio" / f"{MEETING}.m4a"
     output.parent.mkdir(parents=True, exist_ok=True)
+    write_clips(args.wav, tiers, output.parent / "passages")
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(args.wav), "-vn",
                     "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", str(output)], check=True)
     destination = ROOT / "src" / "data" / "meeting.json"
