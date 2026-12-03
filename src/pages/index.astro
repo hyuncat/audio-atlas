@@ -37,12 +37,12 @@ const ruler = [0, 300000, 600000, 900000, meeting.duration];
       <div class="corpus-line"><a href="https://groups.inf.ed.ac.uk/ami/corpus/">AMI Meeting Corpus</a><span class="slash">/</span><span class="code">ES2002a</span></div>
       <div class="meeting-heading"><h2 id="meeting-title">Design team kickoff</h2><span class="meeting-facts">Edinburgh <span>·</span> 4 speakers</span></div>
       <div class="player" aria-label="Meeting audio player">
-        <audio id="audio" preload="metadata" src={base + 'audio/ES2002a.m4a'}></audio>
+        <audio id="audio" preload="auto" data-source={base + 'audio/ES2002a.m4a'}></audio>
         <div class="transport">
           <button id="play" class="play" type="button" aria-label="Play meeting">
             <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path class="play-shape" d="M8 5.3c0-.7.8-1.1 1.4-.7l10 6.7a.85.85 0 0 1 0 1.4l-10 6.7c-.6.4-1.4 0-1.4-.7z"/><path class="pause-shape" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
           </button>
-          <div class="play-label"><strong>Full meeting</strong><span class="timer"><span id="elapsed">0:00</span><span class="time-divider">/</span>{clock(meeting.duration)}</span></div>
+          <div class="play-label"><strong id="player-label">Full meeting</strong><span class="timer"><span id="elapsed">0:00</span><span class="time-divider">/</span>{clock(meeting.duration)}</span></div>
           <div class="legend"><i></i> Matching regions</div>
         </div>
         <div class="timeline">

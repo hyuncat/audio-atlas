@@ -25,30 +25,71 @@ let selected: Passage | undefined;
 let pendingTime: number | null = null;
 let frame = 0;
 
-function playAudio() {
+let preparation: Promise<void> | undefined;
+let playRequest = 0;
+
+async function prepareAudio() {
+  // A complete local blob supports random access even on static hosts that ignore Range.
+  const response = await fetch(audio.dataset.source!);
+  if (!response.ok) throw new Error('Audio download failed');
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob.slice(0, blob.size, 'audio/mp4'));
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const events = new AbortController();
+      audio.addEventListener('loadedmetadata', () => {
+        events.abort();
+        resolve();
+      }, { signal: events.signal });
+      audio.addEventListener('error', () => {
+        events.abort();
+        reject(new Error('Audio could not be decoded'));
+      }, { signal: events.signal });
+      audio.src = url;
+    });
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
+async function playAudio() {
+  const request = ++playRequest;
   error.hidden = true;
-  audio.play().catch((reason: DOMException) => {
-    if (reason.name === 'AbortError') return;
+  const label = element('player-label');
+  if (!preparation) {
+    label.textContent = 'Loading audio…';
+    preparation = prepareAudio().catch(reason => {
+      preparation = undefined;
+      throw reason;
+    });
+  }
+  try {
+    await preparation;
+    if (request !== playRequest) return;
+    if (pendingTime !== null) {
+      audio.currentTime = pendingTime / 1000;
+      pendingTime = null;
+    }
+    await audio.play();
+  } catch (reason) {
+    if (request !== playRequest || (reason instanceof DOMException && reason.name === 'AbortError')) return;
     error.textContent = 'Playback could not start. Press play to try again.';
     error.hidden = false;
-  });
+  } finally {
+    if (request === playRequest) label.textContent = 'Full meeting';
+  }
 }
 function seekTo(ms: number) {
   const safeTime = Math.max(0, Math.min(duration, ms));
   if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
+    pendingTime = null;
     audio.currentTime = safeTime / 1000;
   } else {
     pendingTime = safeTime;
   }
   paintTime(safeTime);
 }
-audio.addEventListener('loadedmetadata', () => {
-  if (pendingTime !== null) {
-    const target = pendingTime;
-    pendingTime = null;
-    seekTo(target);
-  }
-});
 audio.addEventListener('error', () => {
   error.textContent = 'The meeting audio could not load. Reload the page to try again.';
   error.hidden = false;
@@ -73,7 +114,7 @@ function paintSelection() {
     (mark as HTMLElement).classList.toggle('selected', Number((mark as HTMLElement).dataset.start) === selected?.start);
   }
 }
-function paintTime(ms = audio.currentTime * 1000) {
+function paintTime(ms = pendingTime ?? (audio.currentTime * 1000)) {
   const time = clock(ms);
   const elapsed = element('elapsed');
   if (elapsed.textContent !== time) elapsed.textContent = time;

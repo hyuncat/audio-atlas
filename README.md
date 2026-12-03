@@ -8,7 +8,7 @@ With Node 22.12+ (or a newer version supported by Astro), run `npm ci` and `npm 
 
 ## Search
 
-Search for “overlapping speech”, “overlap over 1 second”, or “three speakers at once”. Click a passage or timeline highlight to play from its start. Drag the timeline or focus it and use the arrow keys to scrub. The meeting continues playing beyond a match.
+Search for “overlapping speech”, “overlap over 1 second”, or “three speakers at once”. Click a passage or timeline highlight to play from its start. Drag the timeline or focus it and use the arrow keys to scrub. The meeting continues playing beyond a match. The player fetches the 9.3 MB audio file on first playback and reuses it for subsequent seeks, including on hosts that do not support byte ranges.
 
 ## Rebuild the index and audio
 
