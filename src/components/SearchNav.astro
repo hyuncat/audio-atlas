@@ -1,0 +1,48 @@
+---
+const links = {
+  datasets: {label: 'Dataset Search', path: ''},
+  meetings: {label: 'Meeting Notes', path: 'meeting/'},
+  about: {label: 'About', path: 'about/'},
+  contact: {label: 'Contact', path: 'contact/'},
+};
+interface Props { active: keyof typeof links }
+const {active} = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<nav aria-label="Main">
+  {Object.entries(links).map(([key, {label, path}]) =>
+    <a class:list={{contact: key === 'contact'}} href={base + path} aria-current={active === key ? 'page' : undefined}>{label}</a>
+  )}
+</nav>
+
+<style>
+  nav {
+    display: flex;
+    align-items: stretch;
+    gap: clamp(1rem, 3vw, 2.25rem);
+    padding-inline: max(1.5rem, (100% - 77rem) / 2);
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font-size: .95rem;
+    font-weight: 500;
+  }
+  a {
+    display: grid;
+    align-items: center;
+    padding-block: 1.1rem;
+    margin-bottom: -1px;
+    border-bottom: 2px solid transparent;
+    text-decoration: none;
+  }
+  a:hover, [aria-current] { color: var(--purple); }
+  [aria-current] { border-color: currentColor; border-image: var(--spectrum) 1; }
+  a:focus-visible { outline-offset: -2px; }
+  .contact { margin-inline-start: auto; }
+  @media (max-width: 800px) {
+    nav { padding-inline: 1rem; }
+  }
+  @media (max-width: 460px) {
+    nav { padding-inline: 3vw; gap: 3vw; font-size: clamp(.75rem, 3.55vw, .9rem); }
+    a { padding-block: 1rem; }
+  }
+</style>

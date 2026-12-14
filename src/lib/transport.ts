@@ -1,9 +1,13 @@
 import type { Passage } from './search';
+import {staticLibrary} from './library-assets';
+import {SegmentedPlayback} from './segmented-playback';
 
-// One audio element owns the sound. A clip and the full meeting share an absolute clock.
+// Both transports use absolute recording times for the full meeting and every clip.
 export function meetingTransport(audio: HTMLAudioElement, duration: number,
   paint: (jump: boolean) => void, showError: (message: string) => void) {
   const full = new URL(audio.dataset.source!, document.baseURI);
+  if (staticLibrary) return new SegmentedPlayback(full, duration, paint, showError);
+  const clips = audio.dataset.clips && new URL(audio.dataset.clips, document.baseURI);
   const files = new Map<string, Promise<string>>();
   let request = new AbortController();
   let frame = 0;
@@ -11,6 +15,16 @@ export function meetingTransport(audio: HTMLAudioElement, duration: number,
   let position = 0;
   let playing = false;
   let loading = false;
+  let waiting = false;
+  let motionStartsAt = 0;
+
+  const mediaOrigin = () => clip && !clip.fullSource ? clip.start : 0;
+  audio.addEventListener('waiting', () => { waiting = true; });
+  audio.addEventListener('playing', () => {
+    waiting = false;
+    // Some devices report "playing" before the output clock begins advancing.
+    motionStartsAt = mediaOrigin() + audio.currentTime * 1000 + 40;
+  });
 
   function file(url: URL) {
     let ready = files.get(url.href);
@@ -45,10 +59,25 @@ export function meetingTransport(audio: HTMLAudioElement, duration: number,
 
   function tick() {
     if (!playing || loading) return;
-    position = Math.min(clip?.end ?? duration, (clip?.start ?? 0) + audio.currentTime * 1000);
+    position = Math.min(clip?.end ?? duration, mediaOrigin() + audio.currentTime * 1000);
+    if (clip?.fullSource && position >= clip.end) {
+      audio.pause();
+      playing = false;
+    }
     paint(false);
-    frame = requestAnimationFrame(tick);
+    if (playing) frame = requestAnimationFrame(tick);
   }
+  audio.addEventListener('timeupdate', () => {
+    if (!playing || loading) return;
+    const end = clip?.end ?? duration;
+    position = Math.min(end, mediaOrigin() + audio.currentTime * 1000);
+    if (clip?.fullSource && position >= end) {
+      audio.pause();
+      playing = false;
+      cancelAnimationFrame(frame);
+    }
+    paint(false);
+  });
   audio.addEventListener('ended', () => {
     if (!playing || loading || !audio.ended) return;
     position = clip?.end ?? duration;
@@ -66,7 +95,7 @@ export function meetingTransport(audio: HTMLAudioElement, duration: number,
 
   async function set(next: Passage | null, ms: number, start: boolean) {
     if (playing && !loading && !audio.paused && next === clip && !start && ms === position) {
-      ms = (clip?.start ?? 0) + audio.currentTime * 1000;
+      ms = mediaOrigin() + audio.currentTime * 1000;
     }
     request.abort();
     request = new AbortController();
@@ -80,16 +109,17 @@ export function meetingTransport(audio: HTMLAudioElement, duration: number,
     if (start && position >= to) position = from;
     playing = start;
     loading = start;
+    waiting = false;
     showError('');
     paint(true);
     if (!start) return;
     try {
-      const source = clip ? new URL('passages/' + clip.start + '-' + clip.end + '.wav', full) : full;
-      const url = await file(source);
+      const source = clips && clip && !clip.fullSource ? new URL(clip.start + '-' + clip.end + '.wav', clips) : full;
+      const url = audio.dataset.stream === 'true' ? source.href : await file(source);
       if (signal.aborted) return;
       await load(url, signal);
       if (signal.aborted) return;
-      audio.currentTime = (position - from) / 1000;
+      audio.currentTime = (position - mediaOrigin()) / 1000;
       await audio.play();
       if (signal.aborted) return;
       loading = false;
@@ -113,5 +143,9 @@ export function meetingTransport(audio: HTMLAudioElement, duration: number,
     get position() { return position; },
     get playing() { return playing; },
     get loading() { return loading; },
+    get speed() {
+      return playing && !loading && !waiting && !audio.paused && !audio.seeking && position >= motionStartsAt
+        ? audio.playbackRate : 0;
+    },
   };
 }

@@ -1,0 +1,30 @@
+---
+import type {ComponentProps} from 'astro/types';
+import '@fontsource/instrument-serif/latin-400.css';
+import '@fontsource/instrument-serif/latin-400-italic.css';
+import '@fontsource-variable/dm-sans/wght.css';
+import '../styles/site.css';
+import SearchNav from '../components/SearchNav.astro';
+
+interface Props {
+  active: ComponentProps<typeof SearchNav>['active'];
+  title: string;
+  description?: string;
+}
+const {active, title, description} = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {description && <meta name="description" content={description} />}
+    <link rel="icon" href={base + 'favicon.svg'} type="image/svg+xml" />
+    <title>{title} · David Search</title>
+  </head>
+  <body>
+    <SearchNav active={active} />
+    <slot />
+  </body>
+</html>

@@ -1,0 +1,57 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import {Image} from 'astro:assets';
+import portrait from '../assets/portrait.jpg';
+import {sources} from '../data/sources';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<SiteLayout active="contact" title="Contact Me" description="Contact Sarah Hong about David Search.">
+  <main class="contact">
+    <header>
+      <h1>Contact Me</h1>
+      <address>
+        <strong>sarah hong</strong>
+        <a href="mailto:hyuncat3@gmail.com">hyuncat3@gmail.com</a>
+        <a href={base + 'Resume.pdf'} type="application/pdf">resume (PDF)</a>
+        <a href="https://hyuncat.com">website</a>
+      </address>
+    </header>
+    <Image src={portrait} alt="Sarah Hong in front of pink blossoms" width={960} loading="eager" />
+    <p>
+      Hi I'm Sarah! I recently graduated from Columbia, where I studied CS and math.
+      I built this site using what I learned from <a href={sources.attune}>Attune</a>,
+      an audio processing research project I made with Prof. Dennis Shasha at NYU.
+      I thought David AI was in a cool space and that I had something meaningful to contribute,
+      so I made this site to show what I could bring to the team as a Research Engineer.
+    </p>
+  </main>
+</SiteLayout>
+
+<style>
+  .contact {
+    max-width: 61rem;
+    display: grid;
+    grid-template-columns: 1.65fr 1fr;
+    gap: 1.8rem clamp(2.25rem, 6vw, 5rem);
+    padding: clamp(3.5rem, 12vh, 8rem) 0;
+  }
+  header { align-self: end; }
+  h1 { text-align: left; font-size: clamp(3.1rem, 6.5vw, 4.9rem); margin-bottom: 1.15rem; }
+  address { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; font-size: .95rem; font-style: normal; }
+  strong { font-size: 1.14rem; font-weight: 600; }
+  img { grid-area: 1 / 2 / 3; align-self: center; width: 100%; height: auto; aspect-ratio: 5/6; object-fit: cover; border-radius: .85rem; }
+  p { font-size: 1.1rem; line-height: 1.75; }
+  a { color: var(--purple); text-decoration-color: var(--pink); }
+  a:hover { color: var(--magenta); text-decoration-color: var(--orange); text-decoration-thickness: 2px; }
+  @media (max-width: 740px) {
+    .contact { max-width: 32rem; grid-template-columns: 1fr; padding: 2.5rem 0; gap: 1.5rem; }
+    h1 { font-size: 4rem; margin-bottom: .85rem; }
+    address { font-size: .875rem; gap: .5rem .85rem; }
+    img { grid-area: auto; aspect-ratio: 5/4; }
+    p { font-size: 1rem; line-height: 1.65; }
+  }
+  @media (max-width: 540px) {
+    strong { flex-basis: 100%; }
+    address { gap: .5rem .7rem; font-size: .84rem; }
+  }
+</style>

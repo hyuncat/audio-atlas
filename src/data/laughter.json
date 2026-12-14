@@ -1,0 +1,421 @@
+{
+  "model": "Abhinavbilla/efficientsed-fmn10-tf256-onnx",
+  "revision": "9f91b4e82dfef2e9908a433e8c2cefb77d95c363",
+  "events": [
+    {
+      "id": "detected-59880",
+      "start": 59880,
+      "end": 60680,
+      "speaker": null,
+      "source": "detector",
+      "score": 0.345
+    },
+    {
+      "id": "ES2002a.B.words18",
+      "start": 62190,
+      "end": 62190,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.B.words63",
+      "start": 74420,
+      "end": 74420,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "detected-90880",
+      "start": 90880,
+      "end": 91880,
+      "speaker": null,
+      "source": "detector",
+      "score": 0.49
+    },
+    {
+      "id": "ES2002a.B.words78",
+      "start": 92480,
+      "end": 92480,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.B.words242",
+      "start": 159590,
+      "end": 159590,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.B.words272",
+      "start": 168840,
+      "end": 169072,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.D.words59",
+      "start": 198421,
+      "end": 199124,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.B.words275",
+      "start": 205280,
+      "end": 206672,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words49",
+      "start": 237359,
+      "end": 239245,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.D.words135",
+      "start": 244064,
+      "end": 245212,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.B.words284",
+      "start": 245700,
+      "end": 245744,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.B.words285",
+      "start": 265152,
+      "end": 267921,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words50",
+      "start": 265659,
+      "end": 267435,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.C.words21",
+      "start": 265988,
+      "end": 267717,
+      "speaker": "C",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.D.words136",
+      "start": 273968,
+      "end": 274992,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.C.words48",
+      "start": 275561,
+      "end": 278886,
+      "speaker": "C",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.C.words49",
+      "start": 279963,
+      "end": 283000,
+      "speaker": "C",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words58",
+      "start": 282650,
+      "end": 282696,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words59",
+      "start": 290031,
+      "end": 291400,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.C.words50",
+      "start": 290429,
+      "end": 292275,
+      "speaker": "C",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.C.words51",
+      "start": 300234,
+      "end": 301607,
+      "speaker": "C",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.D.words155",
+      "start": 300920,
+      "end": 301248,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.B.words358",
+      "start": 307824,
+      "end": 309120,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.C.words52",
+      "start": 308532,
+      "end": 309412,
+      "speaker": "C",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.C.words53",
+      "start": 310325,
+      "end": 311102,
+      "speaker": "C",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words65",
+      "start": 310850,
+      "end": 311028,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "detected-314000",
+      "start": 314000,
+      "end": 314800,
+      "speaker": null,
+      "source": "detector",
+      "score": 0.335
+    },
+    {
+      "id": "ES2002a.B.words364",
+      "start": 315130,
+      "end": 315600,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.C.words54",
+      "start": 335593,
+      "end": 337588,
+      "speaker": "C",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.D.words158",
+      "start": 335613,
+      "end": 337987,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words143",
+      "start": 337700,
+      "end": 338036,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.D.words159",
+      "start": 337987,
+      "end": 337987,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words153",
+      "start": 351686,
+      "end": 351686,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "detected-351960",
+      "start": 351960,
+      "end": 352800,
+      "speaker": null,
+      "source": "detector",
+      "score": 0.201
+    },
+    {
+      "id": "ES2002a.D.words171",
+      "start": 354929,
+      "end": 355715,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words162",
+      "start": 355110,
+      "end": 355385,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "detected-362960",
+      "start": 362960,
+      "end": 363440,
+      "speaker": null,
+      "source": "detector",
+      "score": 0.211
+    },
+    {
+      "id": "ES2002a.B.words413",
+      "start": 364230,
+      "end": 364230,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.C.words55",
+      "start": 379357,
+      "end": 380833,
+      "speaker": "C",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.C.words56",
+      "start": 383968,
+      "end": 384896,
+      "speaker": "C",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words163",
+      "start": 384112,
+      "end": 384881,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.B.words447",
+      "start": 384213,
+      "end": 385760,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.D.words195",
+      "start": 404797,
+      "end": 405584,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words164",
+      "start": 405539,
+      "end": 406388,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.D.words196",
+      "start": 420784,
+      "end": 421745,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words165",
+      "start": 429714,
+      "end": 431338,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words166",
+      "start": 440382,
+      "end": 440382,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "detected-449520",
+      "start": 449520,
+      "end": 450160,
+      "speaker": null,
+      "source": "detector",
+      "score": 0.392
+    },
+    {
+      "id": "ES2002a.D.words232",
+      "start": 450264,
+      "end": 450929,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.B.words595",
+      "start": 450700,
+      "end": 450700,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.D.words302",
+      "start": 539130,
+      "end": 539424,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.B.words1284",
+      "start": 932640,
+      "end": 933296,
+      "speaker": "B",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.D.words1220",
+      "start": 1107628,
+      "end": 1108117,
+      "speaker": "D",
+      "source": "AMI"
+    },
+    {
+      "id": "ES2002a.A.words299",
+      "start": 1107822,
+      "end": 1107822,
+      "speaker": "A",
+      "source": "AMI"
+    },
+    {
+      "id": "detected-1108640",
+      "start": 1108640,
+      "end": 1109360,
+      "speaker": null,
+      "source": "detector",
+      "score": 0.294
+    },
+    {
+      "id": "detected-1189200",
+      "start": 1189200,
+      "end": 1191360,
+      "speaker": null,
+      "source": "detector",
+      "score": 0.502
+    },
+    {
+      "id": "detected-1217160",
+      "start": 1217160,
+      "end": 1218400,
+      "speaker": null,
+      "source": "detector",
+      "score": 0.409
+    }
+  ]
+}

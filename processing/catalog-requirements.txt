@@ -1,0 +1,11 @@
+-r requirements.txt
+soundfile
+torchmetrics==1.8.2
+librosa
+requests
+
+# Imports used by the pinned Attune pitch detector and its recording types.
+PyQt6
+mido
+music21
+tqdm

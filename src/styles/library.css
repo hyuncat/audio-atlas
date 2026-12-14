@@ -1,0 +1,38 @@
+.library { max-width:58rem; }
+.library .search-head { padding-bottom:2.3rem; }
+.library .suggestions { gap:.35rem 1.15rem; }
+@media(max-width:500px) {
+  .library #search-form { flex-direction:column; gap:.2rem; padding:.35rem; }
+  .library .lens { display:none; }
+  .library #query { width:100%; padding:0 .3rem; font-size:clamp(.84rem,4vw,1rem); }
+  .library #search-form .submit { width:100%; }
+}
+.library-heading, .library-filters, .dataset-options, .noise-filter { display:flex; align-items:center; gap:.65rem; flex-wrap:wrap; }
+.library-heading { justify-content:space-between; align-items:baseline; padding:.9rem 0; border-top:1px solid var(--line); }
+.library-heading h2 { font:400 clamp(2rem,5vw,2.65rem)/1.2 var(--serif); letter-spacing:-.03em; }
+.library #count, .library-help { color:var(--muted); font-size:.875rem; }
+.library-filters { gap:.8rem 1rem; justify-content:space-between; }
+.dataset-options { gap:.35rem; }
+.dataset-options button { border:1px solid var(--line); background:white; border-radius:.5rem; font-size:.88rem; padding:.48rem .65rem; }
+.dataset-options button span { font-variant-numeric:tabular-nums; opacity:.8; }
+.dataset-options button:hover { border-color:var(--orange); }
+.dataset-options button[aria-pressed=true] { background:var(--rose); border-color:var(--pink); color:var(--berry); }
+.noise-filter { font-size:.875rem; gap:.4rem; }
+.noise-filter select, .noise-filter input { font:inherit; color:inherit; border:1px solid var(--control-line); background:white; border-radius:.4rem; padding:.38rem; }
+.noise-filter input { width:4.6rem; }
+.library-help { margin:.75rem 0 1rem; }
+.library #notice { padding:1.4rem 0; line-height:1.5; }
+#library-results { list-style:none; padding:0; margin:0; }
+@media(max-width:540px) {
+ .library-filters { align-items:flex-start; flex-direction:column; }
+ .dataset-options { gap:.2rem; }
+ .dataset-options button { padding:.47rem .37rem; }
+}
+main.library { width:min(100% - 3rem, 77rem); max-width:none; }
+.library .dataset-options { margin:.3rem 0 1.25rem; }
+.library .meeting { margin:1rem 0; }
+.library .reference { margin:0; }
+@media(max-width:800px) {
+  main.library { width:min(100% - 2rem,54rem); }
+}
+.library .open-meeting { color:var(--purple); font-size:.85rem; justify-self:start; }

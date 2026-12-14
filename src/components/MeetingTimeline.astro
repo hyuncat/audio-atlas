@@ -1,0 +1,35 @@
+      <div class="player" aria-label="Recording audio player">
+        <audio id="audio" preload="metadata" data-stream="true"></audio>
+        <div class="transport">
+          <div class="play-label"><strong id="player-label">Full meeting</strong><span class="timer"><span id="elapsed">0:00</span><span class="time-divider">/</span><span id="duration"></span></span></div>
+          <div class="legend" id="legend" hidden><i></i> <span id="legend-label">Matching excerpts</span></div>
+        </div>
+        <div class="timeline">
+          <div class="wave-caption"><span>Waveform</span><span id="window-label">0:00–0:30</span></div>
+          <div class="wave-stage">
+            <div id="wave-scroll" tabindex="0" role="region" aria-label="Waveform, scroll to explore the recording" aria-describedby="wave-help">
+              <div id="wave-strip"></div>
+            </div>
+            <div id="wave-panel" aria-hidden="true">
+              <div id="wave-ink"></div>
+              <div id="playhead"></div>
+            </div>
+          </div>
+          <span id="wave-help" class="sr-only">A 30-second window. Scroll horizontally or use the left and right arrow keys to pan.</span>
+          <div class="meeting-controls">
+            <button id="play" class="play" type="button" aria-label="Play full meeting">
+              <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path class="play-shape" d="M8 5.3c0-.7.8-1.1 1.4-.7l10 6.7a.85.85 0 0 1 0 1.4l-10 6.7c-.6.4-1.4 0-1.4-.7z"/><path class="pause-shape" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+            </button>
+            <div class="meeting-position">
+              <div class="wave-caption overview-label"><label for="seek">Meeting position</label></div>
+              <div class="overview">
+                <div class="overview-track" aria-hidden="true"><div id="overview-window"></div><div id="bands"></div></div>
+                <input type="range" id="seek" min="0" max="1" step="10" value="0" aria-label="Seek within full meeting" />
+              </div>
+              <div class="ruler" id="ruler" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+        <p id="wave-error" role="status" hidden>Waveform unavailable for this recording.</p>
+        <p id="audio-error" role="status" hidden></p>
+      </div>

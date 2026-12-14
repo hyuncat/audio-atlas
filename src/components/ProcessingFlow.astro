@@ -1,0 +1,84 @@
+---
+import {sources} from '../data/sources';
+
+const stages = [
+  {label: 'Audio datasets', links: [['AMI', sources.ami], ['LibriSpeech', sources.libri]],
+    icon: 'M2 10v4m4-8v12m4-15v18m4-13v8m4-11v14m4-9v4'},
+  {label: 'Audio quality', links: [['NISQA v2', sources.nisqa]],
+    icon: 'M3 18a10 10 0 1 1 18 0H3Zm9-4 5-6M5 12h1m2-5 1 1m3-4v1m6 7h1'},
+  {label: 'Acoustic analysis', links: [['Attune', sources.attune], ['EfficientSED', sources.efficientSED]],
+    icon: 'M2 12h4l3-9 5 18 3-9h5'},
+  {label: 'Topics & descriptions', links: [['Llama 3.1', sources.llama], ['DeBERTa', sources.verifier]],
+    icon: 'M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2Zm3 5h8m-8 5h5'},
+  {label: 'Embeddings', links: [['Potion 2M', sources.potion]],
+    icon: 'M6 5l12 5-9 9-3-14ZM8 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm12 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm-9 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z'},
+];
+---
+<figure aria-label="Audio preprocessing and database writes">
+  <ol>
+    {stages.map(({label, links, icon}, i) => (
+      <li>
+        <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d={icon}/></svg>
+        <strong>{label}</strong>
+        <span>{links.map(([name, url], j) => <>{j > 0 && ' · '}<a href={url}>{name}</a></>)}</span>
+        {i < stages.length - 1 && <svg class="next" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>}
+      </li>
+    ))}
+  </ol>
+  <figcaption>
+    <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true">
+      <ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/>
+    </svg>
+    <strong><a href={sources.sqlite}>SQLite</a></strong>
+    <span>Workers process audio in parallel. One writer saves each result as it’s ready.</span>
+  </figcaption>
+</figure>
+
+<style>
+  figure { --gap: 2rem; --wire: #b88da6; margin: 2.2rem 0 3rem; }
+  ol { display: grid; grid-template-columns: 1fr 1fr 1.1fr 1.2fr 1fr; gap: var(--gap); list-style: none; margin: 0 0 var(--gap); padding: 0; }
+  li {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: .35rem;
+    position: relative;
+    text-align: center;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    padding: 1.15rem .25rem;
+  }
+  strong { font-weight: 600; }
+  span { font-size: .86rem; color: var(--muted); }
+  a { color: var(--purple); text-decoration-color: var(--rose-line); }
+  a:hover { text-decoration-color: currentColor; }
+  svg { stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; fill: none; stroke-width: 1.55; }
+  .symbol { width: 1.6rem; color: var(--purple); }
+  li .symbol { margin-bottom: .35rem; color: var(--stage); }
+  li { --stage: var(--purple); border-top: 3px solid var(--stage); }
+  li:nth-child(2) { --stage: var(--magenta); }
+  li:nth-child(3) { --stage: var(--pink); }
+  li:nth-child(4) { --stage: var(--coral); }
+  li:nth-child(5) { --stage: var(--ochre); }
+  .next { position: absolute; left: calc(100% + 1px); top: 50%; width: var(--gap); height: 1.35rem; transform: translateY(-50%); color: var(--purple); }
+  li::before, li::after { content: ''; position: absolute; left: 50%; top: calc(100% + 1px); }
+  li::before { height: calc(var(--gap) - 4px); border-left: 1px dashed var(--wire); }
+  li::after { width: 6px; height: 6px; margin-top: calc(var(--gap) - 10px); border: solid var(--wire); border-width: 0 1px 1px 0; transform: translateX(-43%) rotate(45deg); }
+  figcaption { display: flex; align-items: center; justify-content: center; gap: .75rem; padding: .95rem 1rem; background: var(--honey); border: 1px solid var(--yellow); border-radius: .75rem; }
+  figcaption .symbol { color: var(--umber); }
+  figcaption span { color: var(--umber); font-size: .93rem; }
+  @media (max-width: 980px) {
+    figure { --gap: 1.5rem; max-width: 34rem; margin: 1.5rem auto 2.25rem; }
+    ol { position: relative; grid-template-columns: 1fr; padding-right: 1.75rem; }
+    ol::after { content: ''; position: absolute; right: .6rem; top: calc((100% - 4 * var(--gap)) / 10); bottom: calc(-1 * var(--gap)); border-right: 1px dashed var(--wire); }
+    li { grid-template-columns: auto 1fr; place-items: center start; text-align: left; padding: .8rem 1rem; gap: .2rem 1rem; }
+    li .symbol { grid-row: span 2; margin: 0; }
+    li::before { left: 100%; top: 50%; width: 1.2rem; height: auto; border-left: 0; border-top: 1px dashed var(--wire); }
+    li::after { display: none; }
+    .next { left: 50%; top: calc(100% + 1px); height: var(--gap); transform: translateX(-50%) rotate(90deg); }
+    figcaption { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; }
+    figcaption .symbol { grid-row: span 2; }
+    figcaption span { line-height: 1.45; }
+  }
+</style>

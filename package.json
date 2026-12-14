@@ -4,13 +4,28 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "npm run test:bundle && node --test work/cache/compiled-browser-tests/*.test.mjs",
+    "test:bundle": "esbuild tests/browser/*.test.ts --external:sql.js --bundle --platform=node --format=esm --define:import.meta.env.DEV=true --define:import.meta.env.PUBLIC_OLLAMA_MODEL=undefined --define:import.meta.env.PUBLIC_STATIC_LIBRARY=undefined --out-extension:.js=.mjs --outdir=work/cache/compiled-browser-tests",
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "build:static": "PUBLIC_STATIC_LIBRARY=1 astro build --outDir work/cache/astro-pages && python3 scripts/export_static_library.py",
+    "build:cloudflare": "PUBLIC_STATIC_LIBRARY=1 PUBLIC_QUERY_ENDPOINT=/api/parse-query astro build --outDir work/cloudflare && cp -R library-assets work/cloudflare/",
+    "deploy:static": "wrangler deploy",
+    "deploy:static:dry-run": "wrangler deploy --dry-run",
+    "preview:static": "python3 -m http.server 4321 --bind 127.0.0.1 --directory work/site",
+    "preview": "vite preview --config vite.preview.config.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.0",
     "@fontsource/instrument-serif": "^5.3.0",
-    "astro": "7.3.2"
+    "@huggingface/tokenizers": "^0.2.0",
+    "astro": "7.3.2",
+    "sql.js": "^1.13.0"
+  },
+  "devDependencies": {
+    "@types/sql.js": "^1.16.1",
+    "esbuild": "^0.28.2",
+    "vite": "^8.4.1",
+    "wrangler": "4.173.1"
   }
 }

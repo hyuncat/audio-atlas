@@ -1,0 +1,50 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import '../styles/meeting-notes.css';
+import FilterPanel from './FilterPanel.astro';
+import MeetingTimeline from './MeetingTimeline.astro';
+import {defaultMeetingQuery} from '../lib/search';
+interface Props { individual?: boolean }
+const {individual = false} = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const label = individual ? 'Search this meeting' : 'Search all meeting notes';
+---
+<SiteLayout active="meetings" title="Meeting Notes">
+<main class="notebook" data-base={base} data-scope={individual ? 'single' : 'all'}>
+  <header class="search-head">
+    <h1>David <i>Search</i></h1>
+    <form id="search-form" role="search" method="get">
+      {individual && <input type="hidden" name="id" id="meeting-id" />}
+      <input id="query" type="search" name="q" value={individual ? '' : defaultMeetingQuery} maxlength="300" aria-label={label} placeholder={label} autocomplete="off" />
+      <button class="submit" type="submit">Search</button>
+    </form>
+    <div class="suggestions">
+      <button type="button" data-query="Overlapping speech">Overlapping speech</button>
+      <button type="button" data-query="Favorite animal">Favorite animal</button>
+      <button type="button" data-query="Clips with laughter">Clips with laughter</button>
+    </div>
+    {individual ? <input type="hidden" name="date" id="meeting-date" form="search-form" /> :
+      <label class="date-filter">Recording date <input type="date" name="date" id="meeting-date" form="search-form" /></label>}
+    <div class="applied"><div id="active-filters" aria-label="Applied filters"></div>
+      <button id="toggle-filters" type="button" aria-controls="filter-panel" aria-expanded="false">Filters</button></div>
+  </header>
+  <div class="workspace"><div class="recording-content">
+  {individual && <a id="all-notes" class="back-link" href={base + 'meeting/'}>← All Meeting Notes</a>}
+  <div class="notes-heading"><h2 id="notes-title">{individual ? 'Meeting' : 'All Meeting Notes'}</h2><p id="notes-status" role="status">Opening meeting notes…</p></div>
+  {individual && <section id="full-meeting" hidden aria-labelledby="notes-title">
+    <p id="meeting-meta"></p>
+    <MeetingTimeline />
+  </section>}
+  <div id="note-results"></div>
+  {individual && <section id="full-note" hidden aria-labelledby="full-note-title">
+    <h2 id="full-note-title">Full meeting note</h2>
+    <p class="reference" id="note-source">Summary written by AMI Meeting Corpus annotators.</p>
+    <div id="summary-sections"></div>
+    <details id="full-transcript"><summary>Full transcript</summary><ol id="transcript-entries" class="note-entries"></ol></details>
+  </section>}
+  </div><FilterPanel meetings individual={individual} /></div>
+  <footer><a href="https://groups.inf.ed.ac.uk/ami/corpus/">AMI Meeting Corpus</a><a href={base + 'AMI-LICENCE.txt'}>Transcript and audio license</a></footer>
+  <noscript>Enable JavaScript to search meeting notes.</noscript>
+</main>
+<script>import '../lib/meeting-notes-page';</script>
+</SiteLayout>

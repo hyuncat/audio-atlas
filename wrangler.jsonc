@@ -1,0 +1,9 @@
+{
+  "name": "david-search",
+  "main": "worker/parse-query.js",
+  "compatibility_date": "2026-12-03",
+  "build": { "command": "npm run build:cloudflare" },
+  "assets": { "directory": "./work/cloudflare", "binding": "ASSETS" },
+  "ai": { "binding": "AI" },
+  "observability": { "enabled": true }
+}

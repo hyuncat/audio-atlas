@@ -1,0 +1,174 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import ProcessingFlow from '../components/ProcessingFlow.astro';
+import {sources} from '../data/sources';
+import {presets} from '../lib/filter-plan';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const groups = [
+  {
+    id: 'quality', title: 'Acoustic quality',
+    intro: 'Predicted mean opinion scores (MOS) range from 1 (poor) to 5 (excellent). Passage scores weight each window by its overlap time.',
+    terms: [
+      ['Overall quality', `Overall listening experience. “Low quality” means below ${presets.lowQuality.value}/5.`],
+      ['Freedom from noise', 'Higher scores mean less audible background noise.'],
+      ['Continuity', 'Higher scores mean fewer breaks or dropouts.'],
+      ['Natural tone', 'Higher scores mean less muffled or tinny speech.'],
+      ['Volume comfort', 'How comfortable the listening level sounds.'],
+    ],
+  },
+  {
+    id: 'prosody', title: 'Prosody',
+    intro: 'Pitch and volume use 50 ms frames sampled every 20 ms. Ranges span the 10th to 90th percentiles.',
+    terms: [
+      ['Median pitch', 'Median fundamental frequency of voiced frames (Hz).'],
+      ['Pitch range', 'Spread of voiced pitch (Hz).'],
+      ['Median volume', 'Median frame level (dBFS). Closer to zero is louder.'],
+      ['Volume range', 'Spread of frame levels (dB).'],
+      ['Speaking rate', 'Word count divided by speech time in minutes (WPM).'],
+    ],
+  },
+  {
+    id: 'noise', title: 'Background noise',
+    terms: [
+      ['Noise score', '(5 − freedom from noise) ÷ 4, from 0 (clean) to 1 (noisy).'],
+      ['Estimated signal-to-noise ratio (SNR)', '10 × log₁₀ of speech power divided by background power (dB). Speech power excludes estimated background noise.'],
+    ],
+  },
+  {
+    id: 'timing', title: 'Timing & speakers',
+    terms: [
+      ['Duration', 'Playback end minus start, including pauses (s).'],
+      ['Distinct speakers', 'Number of unique speakers in the passage.'],
+      ['Voices at once', 'Minimum number of speakers with overlapping words throughout the clip.'],
+      ['Longest between-speaker pause', 'Longest gap of at least 250 ms when speakers change.'],
+      ['Spoken words', 'Transcript words, excluding punctuation and sound tags.'],
+      ['Voiced span', 'First to last audible speech frame, including pauses (ms).'],
+      ['Speech time for rate', 'First to last detected speech, minus laughter-only intervals (ms).'],
+    ],
+  },
+  {
+    id: 'laughter', title: 'Laughter',
+    terms: [
+      ['Laughter duration', 'Event end minus start (ms). A single timestamp has no known duration.'],
+      ['Detector score', 'Peak laughter score across at least four consecutive 40 ms frames scoring ≥ 0.10. The peak must reach 0.20.'],
+    ],
+  },
+];
+---
+<SiteLayout active="about" title="About" description="How David Search processes recordings, measures speech and indexes passages.">
+  <main class="about">
+    <h1>About David <i>Search</i></h1>
+    <div class="intro">
+      <p><em>David Search</em> is a user-facing tool for filtering and searching spoken audio datasets by spoken content, speaking style, and recording quality. This tool features two modes:</p>
+      <ul>
+        <li><strong>Dataset Search</strong> filters clips in audio datasets by metrics such as background noise, pitch, and speaking rate, which can filter for potential training data for generative audio models and allow developers to aurally evaluate their own filters.</li>
+        <li><strong>Meeting Notes</strong> extends this search to longer recordings (e.g., searching your meeting notes for a topic) and segments each recording by speaker and conversation, so individual clips can be played back as well.</li>
+      </ul>
+      <p>Pre-processing for both search engines is given by the following pipeline. (Note: Model and database decisions were made to keep this demo project free, and parallelization was chosen with Python's GIL and my M1 Macbook Pro's limitations in mind.)</p>
+    </div>
+    <ProcessingFlow />
+    <div class="guide">
+      <nav aria-label="Metric guide">
+        <h2>Metric guide</h2>
+        {groups.map(group => <a href={'#' + group.id}>{group.title}</a>)}
+        <a href="#credits">Credits</a>
+      </nav>
+      <div>
+        {groups.map(group =>
+          <section id={group.id} aria-labelledby={group.id + '-title'}>
+            <h2 id={group.id + '-title'}>{group.title}</h2>
+            {group.intro && <p>{group.intro}</p>}
+            <dl>
+              {group.terms.map(([term, definition]) => <div><dt>{term}</dt><dd>{definition}</dd></div>)}
+            </dl>
+          </section>
+        )}
+        <section id="credits" aria-labelledby="credits-title">
+          <h2 id="credits-title">Credits</h2>
+          <h3>Datasets</h3>
+          <p>Audio and transcripts were segmented and indexed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Audio was re-encoded for playback.</p>
+          <dl>
+            <div>
+              <dt><a href={sources.ami}>AMI Meeting Corpus</a></dt>
+              <dd>Carletta et al. · Meeting audio, transcripts, speaker annotations and summaries. <a href={base + 'AMI-LICENCE.txt'}>License notice</a></dd>
+            </div>
+            <div>
+              <dt><a href={sources.libri}>LibriSpeech</a></dt>
+              <dd>Panayotov et al. · Audiobook excerpts and transcripts from the dev-clean subset.</dd>
+            </div>
+          </dl>
+          <h3>Models & tools</h3>
+          <dl>
+            <div>
+              <dt><a href={sources.nisqa}>NISQA v2</a></dt>
+              <dd><a href="https://arxiv.org/abs/2104.09494">Mittag et al.</a> · Speech quality. <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0 weights</a></dd>
+            </div>
+            <div>
+              <dt><a href={sources.attune}>Attune</a></dt>
+              <dd>Sarah Hong · Pitch and volume analysis.</dd>
+            </div>
+            <div>
+              <dt><a href={sources.efficientSED}>EfficientSED</a></dt>
+              <dd>Morocutti et al. · Speech and laughter detection. <a href={sources.efficientSED}>ONNX export by Abhinavbilla</a> · <a href="https://opensource.org/license/mit">MIT</a></dd>
+            </div>
+            <div>
+              <dt><a href={sources.llama}>Llama 3.1 8B</a></dt>
+              <dd>Meta · Topics and descriptions via <a href="https://ollama.com/">Ollama</a>. <a href="https://www.llama.com/llama3_1/license/">Community license</a></dd>
+            </div>
+            <div>
+              <dt><a href={sources.verifier}>NLI DeBERTa v3 xsmall</a></dt>
+              <dd>Sentence Transformers · Checks descriptions against transcripts. <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache 2.0</a></dd>
+            </div>
+            <div>
+              <dt><a href={sources.potion}>Model2Vec potion-base-2M</a></dt>
+              <dd>MinishLab · 64-dimensional text embeddings. <a href={base + 'POTION-LICENCE.txt'}>MIT license</a></dd>
+            </div>
+            <div>
+              <dt><a href={sources.granite}>Granite 4.0 H Micro</a></dt>
+              <dd>IBM · Optional hosted query parser. <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache 2.0</a></dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+    </div>
+  </main>
+</SiteLayout>
+
+<style>
+  .about { max-width: 69rem; padding: clamp(2rem, 4vw, 3.5rem) 0 5rem; }
+  h1 { text-align: left; font-size: clamp(2.8rem, 6vw, 4.6rem); }
+  .intro { max-width: 76ch; color: var(--muted); font-size: 1.05rem; line-height: 1.6; }
+  .intro p { line-height: inherit; }
+  .intro ul { margin: 1rem 0; padding-left: 1.35rem; }
+  .intro li + li { margin-top: .65rem; }
+  .intro li::marker { color: var(--magenta); }
+  .intro li + li::marker { color: var(--ochre); }
+  .intro strong, .intro em { color: var(--ink); }
+  h2 { font: 400 clamp(2rem, 4vw, 2.45rem)/1.15 var(--serif); letter-spacing: -.03em; }
+  h3 { margin: 1.6rem 0 .5rem; font-size: 1.1rem; }
+  p, dd { color: var(--muted); line-height: 1.5; }
+  .guide { display: grid; grid-template-columns: 13rem 1fr; gap: 3rem; border-top: 1px solid var(--line); padding-top: 2rem; font-size: .96rem; }
+  nav { position: sticky; top: 2rem; align-self: start; display: grid; gap: .7rem; }
+  nav h2 { margin-bottom: .6rem; }
+  a { color: var(--purple); }
+  a:hover { color: var(--magenta); }
+  nav a { text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  section { scroll-margin-top: 2rem; }
+  section + section { margin-top: 2.4rem; }
+  p { margin-top: .65rem; }
+  dl { margin: 1rem 0 0; }
+  dl div { display: grid; grid-template-columns: 13rem 1fr; gap: 1.25rem; padding: .75rem 0; border-top: 1px solid var(--line); }
+  dt { font-weight: 600; line-height: 1.5; }
+  dd { margin: 0; }
+  @media (max-width: 980px) {
+    .about { max-width: 40rem; }
+    .guide { grid-template-columns: 1fr; gap: 2rem; }
+    nav { position: static; display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; }
+    nav h2 { flex-basis: 100%; }
+  }
+  @media (max-width: 640px) {
+    dl div { grid-template-columns: 1fr; gap: .25rem; }
+  }
+</style>
