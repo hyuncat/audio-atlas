@@ -7,7 +7,7 @@ const ami = {
   name: 'AMI Meeting Corpus',
   url: 'https://groups.inf.ed.ac.uk/ami/corpus/',
   license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/', notice: 'AMI-LICENCE.txt' },
-  overlapMethod: 'AMI supplies a human transcript for each speaker and estimates word boundaries using forced alignment. David Search marks intervals where two or more speakers’ word times coincide. Pauses within an aligned word can count toward the displayed duration.',
+  overlapMethod: 'AMI supplies a human transcript for each speaker and estimates word boundaries using forced alignment. Audio Atlas marks intervals where two or more speakers’ word times coincide. Pauses within an aligned word can count toward the displayed duration.',
   methodUrl: 'https://groups.inf.ed.ac.uk/ami/corpus/transcription.shtml',
 };
 

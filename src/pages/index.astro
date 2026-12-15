@@ -1,5 +1,6 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
+import SiteName from '../components/SiteName.astro';
 import '../styles/library.css';
 import FilterPanel from '../components/FilterPanel.astro';
 import {datasets} from '../lib/library-search';
@@ -10,7 +11,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 <SiteLayout active="datasets" title="Dataset Search" description="Search and listen to cached audio from AMI and LibriSpeech.">
   <main class="library" data-base={base} data-static-library={import.meta.env.PUBLIC_STATIC_LIBRARY}>
     <header class="search-head">
-      <h1>David <i>Search</i></h1>
+      <h1><SiteName /></h1>
       <form id="search-form" role="search">
         <svg class="lens" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="6.7"/><path d="m15.7 15.7 4.8 4.8"/></svg>
         <input id="query" name="q" value={defaultQuery} type="search" maxlength="800" aria-label="Search audio clips" placeholder="Search by sound, speech or topic" autocomplete="off" />

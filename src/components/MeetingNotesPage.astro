@@ -1,5 +1,6 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
+import SiteName from './SiteName.astro';
 import '../styles/meeting-notes.css';
 import FilterPanel from './FilterPanel.astro';
 import MeetingTimeline from './MeetingTimeline.astro';
@@ -12,7 +13,7 @@ const label = individual ? 'Search this meeting' : 'Search all meeting notes';
 <SiteLayout active="meetings" title="Meeting Notes">
 <main class="notebook" data-base={base} data-scope={individual ? 'single' : 'all'}>
   <header class="search-head">
-    <h1>David <i>Search</i></h1>
+    <h1><SiteName /></h1>
     <form id="search-form" role="search" method="get">
       {individual && <input type="hidden" name="id" id="meeting-id" />}
       <input id="query" type="search" name="q" value={individual ? '' : defaultMeetingQuery} maxlength="300" aria-label={label} placeholder={label} autocomplete="off" />

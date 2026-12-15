@@ -1,8 +1,8 @@
-# David Search
+# Audio Atlas
 
-David Search is a user-facing tool for filtering and searching spoken audio datasets by spoken content, speaking style, and recording quality.
+Audio Atlas is a user-facing tool for filtering and searching spoken audio datasets by spoken content, speaking style, and recording quality.
 
-<img src="docs/screenshots/search-overview.png" width="660" alt="David Search interprets “Low quality recording conditions” as an overall quality score of 2.26 out of 5 or less, then retrieves matching passages.">
+<img src="docs/screenshots/search-overview.png" width="660" alt="Audio Atlas interprets “Low quality recording conditions” as an overall quality score of 2.26 out of 5 or less, then retrieves matching passages.">
 
 For local setup and Cloudflare hosting, see the [development guide](docs/development.md).
 
@@ -27,7 +27,7 @@ The *Meeting Notes* page extends this search to longer recordings (e.g., searchi
 Search by discussion topic or by words in the transcript. Audio filters cover subjective acoustic quality, prosody, background noise, timing, speaker overlap, and laughter.
 
 ### Pre-processing Pipeline
-David Search pre-processes included audio tracks for its searchable through the following pipeline. (Note: Model and database decisions were made to keep this demo project free, and parallelization was chosen with Python's GIL and my M1 Macbook Pro's limitations in mind.)
+Audio Atlas pre-processes included audio tracks for its searchable through the following pipeline. (Note: Model and database decisions were made to keep this demo project free, and parallelization was chosen with Python's GIL and my M1 Macbook Pro's limitations in mind.)
 
 ![AMI and LibriSpeech audio passes through quality scoring, acoustic analysis, topic description, and embedding. Parallel workers process audio, and one writer saves the results to SQLite.](docs/screenshots/preprocessing.png)
 
@@ -90,7 +90,7 @@ Pitch and volume use 50 ms frames sampled every 20 ms.
 
 ### Datasets
 
-David Search segments and indexes the audio and transcripts and re-encodes the audio for playback. Both datasets are distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Audio Atlas segments and indexes the audio and transcripts and re-encodes the audio for playback. Both datasets are distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 | Dataset | Contributors | Material used |
 | --- | --- | --- |
@@ -99,7 +99,7 @@ David Search segments and indexes the audio and transcripts and re-encodes the a
 
 ### External Models Used
 
-| Model | Contributors | Use in David Search | License |
+| Model | Contributors | Use in Audio Atlas | License |
 | --- | --- | --- | --- |
 | [NISQA v2](https://github.com/gabrielmittag/NISQA) | [Mittag et al.](https://arxiv.org/abs/2104.09494) | Predicts speech quality | [CC BY-NC-SA 4.0 weights](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
 | [Attune](https://myattune.org/) | Sarah Hong | Measures pitch and volume | (Myself) |

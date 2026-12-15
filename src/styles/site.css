@@ -98,12 +98,12 @@ main {
 .search-head { width: min(100%, 40.75rem); margin: 0 auto; padding: clamp(2.4rem,5.8vh,4.4rem) 0 2.65rem; }
 h1, h2, p { margin: 0; }
 h1 { text-align: center; font: 400 clamp(4rem,7.8vw,5.2rem)/1 var(--serif); letter-spacing: -.052em; margin-bottom: 1.4rem; }
-h1 i { color: var(--accent); font-weight: 400; }
+.site-name { display: inline-block; padding-inline: .05em; color: var(--accent); }
 @supports (background-clip: text) {
   @media screen and (forced-colors: none) {
-    h1 i { background: var(--spectrum); background-clip: text; color: transparent; }
-    .search-head h1 i { filter: brightness(85%); }
-    :root[data-theme="dark"] .search-head h1 i { filter: none; }
+    .site-name { background: var(--spectrum); background-clip: text; color: transparent; }
+    .search-head .site-name { filter: brightness(85%); }
+    :root[data-theme="dark"] .search-head .site-name { filter: none; }
   }
 }
 #search-form { display: flex; align-items: center; gap: .8rem; padding: .35rem .38rem .35rem 1.05rem; background: var(--surface); border: 1px solid var(--control-line); border-radius: 1rem; box-shadow: 0 2px 5px #2515280a; }

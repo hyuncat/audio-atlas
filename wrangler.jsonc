@@ -1,5 +1,5 @@
 {
-  "name": "david-search",
+  "name": "audio-atlas",
   "main": "worker/parse-query.js",
   "compatibility_date": "2026-12-03",
   "build": { "command": "npm run build:cloudflare" },

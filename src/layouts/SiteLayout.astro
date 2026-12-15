@@ -22,7 +22,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script is:inline>
       (() => {
-        const key = 'david-search-theme';
+        const key = 'audio-atlas-theme';
         const system = window.matchMedia('(prefers-color-scheme: dark)');
         let preference;
         let toggle;
@@ -60,7 +60,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
     </script>
     {description && <meta name="description" content={description} />}
     <link rel="icon" href={base + 'favicon.svg'} type="image/svg+xml" />
-    <title>{title} · David Search</title>
+    <title>{title} · Audio Atlas</title>
   </head>
   <body>
     <SlicedWaves />

@@ -8,7 +8,7 @@ In Cloudflare **Workers & Pages**, import the Git repository as a **Worker**. Us
 
 | Setting | Value |
 | --- | --- |
-| Worker name | `david-search` |
+| Worker name | `audio-atlas` |
 | Production branch | `main` |
 | Root directory | Repository root |
 | Build command | Leave empty. Wrangler runs `npm run build:cloudflare` from its configuration. |
@@ -28,7 +28,7 @@ npm run deploy:static:dry-run
 After publishing, use this live parser check from the repository root. Substitute the Worker URL shown by Cloudflare for `SITE_URL`. A successful response contains a JSON search plan.
 
 ```sh
-SITE_URL='https://david-search.YOUR-SUBDOMAIN.workers.dev'
+SITE_URL='https://audio-atlas.YOUR-SUBDOMAIN.workers.dev'
 curl --fail-with-body -sS "$SITE_URL/api/parse-query" \
   -H 'Content-Type: application/json' \
   --data '{"query":"speaking with high pitch variation"}'

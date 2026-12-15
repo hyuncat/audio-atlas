@@ -1,6 +1,7 @@
 ---
 import MetricText from '../components/MetricText.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
+import SiteName from '../components/SiteName.astro';
 import ProcessingFlow from '../components/ProcessingFlow.astro';
 import {sources} from '../data/sources';
 import {metricGuide} from '../data/metric-guide';
@@ -58,11 +59,11 @@ const groups = [
   },
 ];
 ---
-<SiteLayout active="about" title="About" description="How David Search processes recordings, measures speech and indexes passages.">
+<SiteLayout active="about" title="About" description="How Audio Atlas processes recordings, measures speech and indexes passages.">
   <main class="about">
-    <h1>About David <i>Search</i></h1>
+    <h1>About <SiteName /></h1>
     <div class="intro">
-      <p><em>David Search</em> is a user-facing tool for filtering and searching spoken audio datasets by spoken content, speaking style, and recording quality. This tool features two modes:</p>
+      <p>Audio Atlas is a user-facing tool for filtering and searching spoken audio datasets by spoken content, speaking style, and recording quality. This tool features two modes:</p>
       <ul>
         <li><strong>Dataset Search</strong> filters clips in audio datasets by metrics such as background noise, pitch, and speaking rate, which can filter for potential training data for generative audio models and allow developers to aurally evaluate their own filters.</li>
         <li><strong>Meeting Notes</strong> extends this search to longer recordings (e.g., searching your meeting notes for a topic) and segments each recording by speaker and conversation, so individual clips can be played back as well.</li>
