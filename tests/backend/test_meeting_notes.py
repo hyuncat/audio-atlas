@@ -150,7 +150,7 @@ class MeetingPassageTest(unittest.TestCase):
             self.assertEqual(hits[0]["metrics"]["tier"], 2)
             self.assertIn("rawMos", hits[0]["metrics"])
         self.assertEqual([g["id"] for g in self.notes.read("","","2005-01-01",plan=plan)["meetings"]],["M1"])
-        self.assertEqual([g["id"] for g in self.notes.read("","",plan=plan,noise=.7)["meetings"]],["M1"])
+        self.assertEqual([g["id"] for g in self.notes.read("","",plan=plan,noise=2.2,direction="max")["meetings"]],["M1"])
         plan["rules"][0]["value"] = 3
         self.assertEqual(self.notes.read("","",plan=plan)["meetings"],[])
 
@@ -159,6 +159,7 @@ class MeetingPassageTest(unittest.TestCase):
         self.assertEqual([h["id"] for h in hits],["summary","M1.A.s1","M1.B.s0"])
         self.assertEqual(hits[-1]["body"],"Beagles are loyal")
         self.assertEqual(hits[-1]["context"],"drawing animals")
+        self.assertEqual(hits[-1]["annotatedTopic"], "drawing animals")
         plan = dict(scope="excerpt",topic="Favorite animal",speaker="B")
         self.assertEqual([r["id"] for r in self.notes.read("M2","",plan=plan)["hits"]],["M2.B.s0"])
         plan.update(scope="conversation")
@@ -187,7 +188,7 @@ class MeetingPassageTest(unittest.TestCase):
 
     def test_window_metrics_keep_their_source_and_combine_with_noisiness(self):
         plan = dict(scope="excerpt", rules=[dict(field="pitch",op="gte",value=180)])
-        hits = self.notes.read("M2","",plan=plan,noise=.55,direction="max")["hits"]
+        hits = self.notes.read("M2","",plan=plan,noise=2.8,direction="min")["hits"]
         self.assertEqual([(r["section"], r["start_ms"], r["end_ms"]) for r in hits],[("window",0,30000)])
         self.assertEqual(self.notes.read("M1","",plan=plan)["hits"],[])
         plan["speaker"] = "A"
@@ -207,7 +208,7 @@ class MeetingPassageTest(unittest.TestCase):
             db.commit()
         plan = dict(scope="overlap", rules=[dict(field="speakers",op="gte",value=2),
                                             dict(field="qualityMos",op="gte",value=3.5)])
-        hits = self.notes.read("M1","",plan=plan,noise=.7)["hits"]
+        hits = self.notes.read("M1","",plan=plan,noise=2.2,direction="max")["hits"]
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["metrics"]["qualityMos"], 3.5)
         self.assertEqual(hits[0]["metrics"]["discontinuityMos"], 4.5)

@@ -1,0 +1,7 @@
+---
+import {sources} from '../data/sources';
+interface Props { text: string }
+const links: Record<string, string> = {'NISQA': sources.nisqa, 'NISQA v2': sources.nisqa, 'DeBERTa v3 xsmall': sources.verifier};
+const parts = Astro.props.text.split(/(NISQA v2|NISQA|DeBERTa v3 xsmall)/);
+---
+{parts.map(part => links[part] ? <a href={links[part]}>{part}</a> : part)}

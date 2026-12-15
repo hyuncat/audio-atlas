@@ -45,14 +45,17 @@ export class DiscussionMatches {
       const label = terms(unit.topic ?? '');
       const description = terms((unit.topic ?? '') + ' ' + (unit.action ?? ''));
       const content = [...body].filter(w => !ignored.has(w));
-      if (matches(body) || matches(description)) this.ids.add(unit.id);
+      const parent = parents.get(unit.parent ?? '');
+      const annotation = terms(unit.annotatedTopic ?? (parent?.body === 'Conversation' ? '' : parent?.body ?? ''));
+      const named = !unit.topic && content.length > 0 && annotation.size === query.length && matches(annotation);
+      if (matches(body) || matches(description) || named) this.ids.add(unit.id);
       return {unit, body, label, description, content};
     });
 
     // Only expand a subject inside a chapter that has supporting annotations.
     let related = false;
     for (const [id, chapter] of parents) {
-      const title = terms(chapter.body);
+      const title = terms(chapter.topic ?? chapter.annotatedTopic ?? (chapter.body === 'Conversation' ? '' : chapter.body));
       const subjects = new Set(query.filter(w => title.has(w)));
       if (!subjects.size) continue;
       const rows = evidence.filter(e => e.unit.parent === id);

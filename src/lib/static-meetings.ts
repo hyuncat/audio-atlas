@@ -17,7 +17,9 @@ export interface MeetingRecord {
   units: Unit[];
   links: [string, string][];
 }
-interface MeetingData {cutoff: number; generic: string[]; meetings: MeetingRecord[]}
+type MeetingData = {generic: string[]; meetings: MeetingRecord[]} & (
+  {noisyMaxMos: number} | {cutoff: number}
+);
 
 const acoustic = new Set<Metric>(['pitch', 'level', 'rate', 'pitchRange', 'levelRange', 'snr']);
 
@@ -27,9 +29,22 @@ export class StaticMeetingIndex {
   private readonly topic: string;
 
   constructor(private data: MeetingData, private filters: Filters, private vocabulary = new Map<string, number[]>()) {
-    this.cutoff = data.cutoff;
-    this.threshold = filters.noise === 'preset' ? data.cutoff : filters.noise;
+    this.cutoff = 'noisyMaxMos' in data ? data.noisyMaxMos : 5 - 4 * data.cutoff;
+    this.threshold = filters.noise === 'preset' ? this.cutoff : filters.noise;
     this.topic = filters.plan.topic || filters.text;
+    // Earlier exports keep the AMI topic annotation on its linked conversation.
+    this.data = {...data, meetings:data.meetings.map(record => {
+      const topics = record.units.filter(u => u.section === 'conversation' && u.body && u.body !== 'Conversation')
+        .sort((a,b) => (a.end_ms - a.start_ms) - (b.end_ms - b.start_ms));
+      const byId = new Map(topics.map(u => [u.id, u.body]));
+      const annotate = <T extends Entry>(entry: T, parent?: string): T => {
+        const {start_ms, end_ms} = entry;
+        if (entry.annotatedTopic || start_ms == null || end_ms == null) return entry;
+        const annotatedTopic = byId.get(parent ?? entry.id) ?? topics.find(t => t.start_ms <= start_ms && end_ms <= t.end_ms)?.body;
+        return annotatedTopic ? {...entry, annotatedTopic} : entry;
+      };
+      return {...record, entries:record.entries.map(e => annotate(e)), units:record.units.map(u => annotate(u, u.parent))};
+    })};
   }
 
   static async load(base: URL, filters: Filters) {
@@ -68,7 +83,7 @@ export class StaticMeetingIndex {
     const {speaker, rules, scope} = this.filters.plan;
     if (speaker && evidence.speaker !== speaker) return false;
     if (this.threshold !== null) {
-      const score = target.metrics?.score;
+      const score = target.metrics?.rawMos;
       if (score == null || (this.filters.direction === 'min' ? score < this.threshold : score > this.threshold)) return false;
     }
     return rules.every(rule => {

@@ -23,8 +23,14 @@ export interface PassageHit extends Passage {
   id: string;
 }
 export type Tier = 2 | 3 | 4;
+export const laughterAnnotation = '[laughter]';
 export const defaultQuery = 'Low quality recording conditions';
 export const defaultMeetingQuery = 'Talking about a product';
+
+export const exampleQueries = [
+  'Quickly talking about an animal',
+  'Noisy recordings with high-pitched speech',
+];
 
 // A cleared search (q=), a saved filter, or a link into a meeting has its own state.
 export function initialQuery(params: URLSearchParams, fallback: string) {

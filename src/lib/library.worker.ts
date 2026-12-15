@@ -27,13 +27,16 @@ self.onmessage = async ({data}: MessageEvent<{id:number; catalogUrl?:string; que
       let message = '';
       if (topic && topicScores) {
         const pending = topicScores;
+        self.postMessage({id:data.id, step:'Look up related topics'});
         try { scores = await pending; }
         catch {
           if (pending === topicScores) topicScores = undefined;
           scores = textTopicMatches(topic);
           message = 'Showing text matches. Related topics are unavailable.';
+          self.postMessage({id:data.id, step:'Use text matches for the topic'});
         }
       }
+      self.postMessage({id:data.id, step:'Retrieve matching passages'});
       self.postMessage({id:data.id, result:catalog.search(data.query, scores), message});
     }
   } catch (error) {

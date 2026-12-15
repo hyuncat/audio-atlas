@@ -9,6 +9,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "build:static": "PUBLIC_STATIC_LIBRARY=1 astro build --outDir work/cache/astro-pages && python3 scripts/export_static_library.py",
+    "prebuild:cloudflare": "python3 -m processing.web.filter_reference",
     "build:cloudflare": "PUBLIC_STATIC_LIBRARY=1 PUBLIC_QUERY_ENDPOINT=/api/parse-query astro build --outDir work/cloudflare && cp -R library-assets work/cloudflare/",
     "deploy:static": "wrangler deploy",
     "deploy:static:dry-run": "wrangler deploy --dry-run",

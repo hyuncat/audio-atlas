@@ -1,7 +1,31 @@
 import { clock, type Passage } from './search';
 
-const windowMs = 30_000;
+export const tileDurationMs = 30_000;
 const anchor = 0.2;
+
+// A continuous silhouette avoids flicker from narrow spaced bars drifting across pixels.
+export function drawWaveform(ctx: CanvasRenderingContext2D, levels: number[], width: number, height: number,
+  color: string, from = 0, to = levels.length) {
+  if (!levels.length || width <= 0 || height <= 0 || to <= from) return;
+  const center = height / 2;
+  const peaks: number[] = [];
+  const binsPerPixel = (to - from) / width;
+  for (let x = 0; x < width; x++) {
+    const first = Math.floor(from + x * binsPerPixel);
+    const end = Math.ceil(Math.min(to, from + (x + 1) * binsPerPixel));
+    let level = 0;
+    for (let i = first; i < Math.min(levels.length, end); i++) level = Math.max(level, levels[i]);
+    peaks.push(Math.max(.55, level / 100 * (center - 3)));
+  }
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, center - peaks[0]);
+  for (let x = 0; x < peaks.length; x++) ctx.lineTo(x, center - peaks[x]);
+  ctx.lineTo(width, center - peaks[peaks.length - 1]);
+  ctx.lineTo(width, center + peaks[peaks.length - 1]);
+  for (let x = peaks.length - 1; x >= 0; x--) ctx.lineTo(x, center + peaks[x]);
+  ctx.fill();
+}
 
 export function meetingWaveform(duration: number, loadLevels: (tile: number) => Promise<number[]>) {
   const scroll = document.getElementById('wave-scroll')!;
@@ -14,7 +38,7 @@ export function meetingWaveform(duration: number, loadLevels: (tile: number) => 
   const head = document.getElementById('playhead')!;
   const label = document.getElementById('window-label')!;
   const viewport = document.getElementById('overview-window')!;
-  const span = Math.min(duration, windowMs);
+  const span = Math.min(duration, tileDurationMs);
   const tiles = new Map<number, ReturnType<typeof createTile>>();
   let matches: Passage[] = [];
   let selected: Passage | undefined;
@@ -57,27 +81,10 @@ export function meetingWaveform(duration: number, loadLevels: (tile: number) => 
     const ctx = canvas.getContext('2d')!;
     ctx.scale(canvas.width / width, canvas.height / height);
     const plotHeight = height - 21;
-    const center = plotHeight / 2;
     const plotWidth = (to - from) * width / span;
     void loadLevels(n).then(levels => {
       if (!canvas.isConnected || !levels.length) return;
-      const peaks: number[] = [];
-      for (let x = 0; x < plotWidth; x++) {
-        const first = Math.floor(x * levels.length / plotWidth);
-        const end = Math.min(levels.length, Math.ceil((x + 1) * levels.length / plotWidth));
-        let level = 0;
-        for (let i = first; i < end; i++) level = Math.max(level, levels[i]);
-        peaks.push(Math.max(.55, level / 100 * (center - 3)));
-      }
-      // A continuous silhouette avoids flicker from narrow spaced bars drifting across pixels.
-      ctx.fillStyle = waveColor;
-      ctx.beginPath();
-      ctx.moveTo(0, center - peaks[0]);
-      for (let x = 0; x < peaks.length; x++) ctx.lineTo(x, center - peaks[x]);
-      ctx.lineTo(plotWidth, center - peaks[peaks.length - 1]);
-      ctx.lineTo(plotWidth, center + peaks[peaks.length - 1]);
-      for (let x = peaks.length - 1; x >= 0; x--) ctx.lineTo(x, center + peaks[x]);
-      ctx.fill();
+      drawWaveform(ctx, levels, plotWidth, plotHeight, waveColor);
     }).catch(() => { document.getElementById('wave-error')!.hidden = false; });
     ctx.fillStyle = tickColor;
     ctx.font = '12px monospace';

@@ -10,80 +10,80 @@ import worker from '../../worker/parse-query.js';
 const query = 'speaking with high pitch variation';
 const range = {field:'pitchRange', op:'gte', value:reference.pitchRange.high};
 const onlyRange = {...fresh(), rules:[range]};
-const selection = {scope:'excerpt', speaker:'', topic:'', filters:['high pitch variation']};
-const measurements = {rules:[{field:'pitchRange', op:'gte', value:'high'}], issue:''};
+const modelRange = {...fresh(), rules:[{...range, value:'high'}], issue:''};
 
-test('typed text uses the model and high variation executes against measured Hz', async t => {
-  const calls: string[] = [];
-  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+test('the model sees the whole query and filter catalog in one structured request', async t => {
+  const fetchModel = t.mock.method(globalThis, 'fetch', async (_url, options) => {
     const body = JSON.parse(options.body);
-    calls.push(body.messages[1].content);
-    if (calls.length === 1) {
-      for (const m of Object.values(metrics)) assert.ok(body.messages[0].content.toLowerCase().includes(m.label.toLowerCase()));
-    }
-    return Response.json({message:{content:JSON.stringify(calls.length === 1 ? selection : measurements)}});
+    assert.equal(body.messages[1].content, query);
+    for (const metric of Object.values(metrics)) assert.ok(body.messages[0].content.includes(metric.label));
+    assert.deepEqual(body.format.properties.rules.items.required, ['field', 'op', 'value']);
+    return Response.json({message:{content:JSON.stringify(modelRange)}});
   });
   const {plan, source} = await parseQuery(query, new AbortController().signal);
+  assert.equal(fetchModel.mock.callCount(), 1);
   assert.equal(source, 'Model filters');
   assert.deepEqual(plan, onlyRange);
-  assert.equal(calls[0], query);
-  assert.deepEqual(JSON.parse(calls[1]).phrases, ['high pitch variation']);
   const hits = execute(plan, recordings[0]);
-  assert.equal(hits.length, 13);
+  assert.equal(hits.length, 7);
   assert.ok(hits.every(hit => hit.description?.includes('Pitch range') && hit.description.includes('Hz')));
-  assert.equal(parseLocal(query), null);
 });
 
-test('a discussed measurement stays in the topic, and mixed searches compile only their delivery clause', async () => {
-  const topic = 'high pitch variation';
-  const subject = {...selection, topic, filters:[]};
-  let calls = 0;
-  const plan = await interpretQuery('talking about ' + topic, async () => { calls++; return subject; });
-  assert.deepEqual(plan, {...fresh(), topic});
-  assert.equal(calls, 1);
-
-  const mixed = 'Discussing high pitch variation in a hushed voice';
-  const result = await interpretQuery(mixed, async (_prompt, input) => {
-    if (input === mixed) return {...subject, filters:['in a hushed voice']};
-    assert.deepEqual(JSON.parse(input).phrases, ['in a hushed voice']);
-    return {issue:'', rules:[{field:'level', op:'lte', value:'low'}]};
-  });
-  assert.deepEqual(result, {...fresh(), topic, rules:[{field:'level', op:'lte', value:reference.level.low}]});
+test('contextual rules use the catalog cutoffs across metrics and retain explicit numeric bounds', async () => {
+  const text = 'Tell me about a product quickly in a high-pitched voice for under 5 seconds';
+  const selected = {...fresh(), topic:'product', issue:'', rules:[
+    {field:'rate', op:'gte', value:'high'}, {field:'pitch', op:'gte', value:'high'}, {field:'duration', op:'lt', value:5},
+  ]};
+  assert.deepEqual(await interpretQuery(text, async (_prompt, input) => {
+    assert.equal(input, text);
+    return selected;
+  }), {...fresh(), topic:'product', rules:[
+    {field:'rate', op:'gte', value:reference.rate.high}, {field:'pitch', op:'gte', value:reference.pitch.high},
+    {field:'duration', op:'lt', value:5},
+  ]});
+  for (const field of Object.keys(reference) as (keyof typeof reference)[]) {
+    const plan = await interpretQuery('a request for a low measurement', async () =>
+      ({...fresh(), issue:'', rules:[{field, op:'lte', value:'low'}]}));
+    assert.deepEqual(plan.rules, [{field, op:'lte', value:reference[field].low}]);
+  }
 });
 
-test('unsupported measurements and conflicting source assignments do not silently become a topic', async () => {
-  await assert.rejects(interpretQuery(query, async () => ({...selection, topic:'high pitch variation'})), /same words/);
-  await assert.rejects(interpretQuery(query, async (_p, input) => input === query ? selection :
-    {issue:'Choose a measurable property.', rules:[]}), /measurable property/);
-  await assert.rejects(interpretQuery(query, async (_p, input) => input === query ? selection :
-    {issue:'', rules:[{field:'pitchRange', op:'gte', value:25}]}), /numeric threshold/);
+test('a subject can discuss delivery without acquiring a measurement', async () => {
+  const topic = 'how quickly a product sells';
+  const plan = {...fresh(), topic};
+  assert.deepEqual(await interpretQuery('talking about ' + topic, async () => ({...plan, issue:''})), plan);
 });
 
-test('static fallback handles an unavailable parser and an exhausted Worker quota', async t => {
+test('unsupported conditions, unknown fields, and invented numeric cutoffs are rejected', async () => {
+  await assert.rejects(interpretQuery(query, async () => ({...fresh(), issue:'Choose a measurable property.'})), /measurable property/);
+  await assert.rejects(interpretQuery(query, async () => ({...fresh(), issue:'', rules:[{field:'tempo', op:'gte', value:'high'}]})), /measurement/);
+  await assert.rejects(interpretQuery(query, async () => ({...fresh(), issue:'', rules:[{...range, value:25}]})), /numeric threshold/);
+});
+
+test('offline examples use the same plans when the parser is unavailable or its quota is exhausted', async t => {
   let status = 503;
   t.mock.method(globalThis, 'fetch', async () => Response.json({error:'Parser unavailable'}, {status}));
   const signal = new AbortController().signal;
   assert.deepEqual((await parseQuery('One speaker, low volume', signal)).plan, parseLocal('One speaker, low volume'));
   await assert.rejects(parseQuery(query, signal), ModelUnavailable);
   status = 429;
+  assert.deepEqual((await parseQuery('Quickly talking about an animal', signal)).plan,
+    {...fresh(), topic:'animal', rules:[{field:'rate', op:'gte', value:reference.rate.high}]});
   await assert.rejects(parseQuery(query, signal), ModelUnavailable);
 });
 
 test('the hosted endpoint returns the same normalized plan as the local parser', async () => {
-  const outputs = [selection, measurements];
   const request = new Request('https://example.test/api/parse-query', {method:'POST', body:JSON.stringify({query})});
-  const response = await worker.fetch(request, {AI:{run:async () => ({response:JSON.stringify(outputs.shift())})}});
+  const response = await worker.fetch(request, {AI:{run:async () => ({response:JSON.stringify(modelRange)})}});
   assert.deepEqual(await response.json(), onlyRange);
-  assert.equal(outputs.length, 0);
 });
 
 test('model and built-in filters agree on qualitative recording quality', async () => {
   for (const quality of ['high', 'low']) {
     const text = 'Loud speaking and ' + quality + ' quality recording conditions';
-    const plan = await interpretQuery(text, async (_prompt, input) => input === text
-      ? {...selection, filters:['Loud speaking', quality + ' quality recording conditions']}
-      : {issue:'', rules:[{field:'level', op:'gte', value:'high'},
-          {field:'qualityMos', op:quality === 'high' ? 'gte' : 'lte', value:quality}]});
+    const plan = await interpretQuery(text, async () => ({...fresh(), issue:'', rules:[
+      {field:'level', op:'gte', value:'high'}, {field:'qualityMos', op:quality === 'high' ? 'gte' : 'lte', value:quality},
+    ]}));
     assert.deepEqual(plan, parseLocal(text));
   }
 });
@@ -99,6 +99,10 @@ test('local model separates delivery, discussed properties, and mixed requests',
     ['clips where the voice stays on almost the same note', {...fresh(), rules:[{field:'pitchRange', op:'lte', value:reference.pitchRange.low}]}],
     ['One speaker introducing themself', {...fresh(), topic:'introducing themself'}],
     ['Speaker B with pitch above 180 Hz', {...fresh(), speaker:'B', rules:[{field:'pitch', op:'gt', value:180}]}],
+    ['Quickly talking about a product', {...fresh(), topic:'product', rules:[{field:'rate', op:'gte', value:reference.rate.high}]}],
+    ['Someone speaking at a leisurely pace', {...fresh(), rules:[{field:'rate', op:'lte', value:reference.rate.low}]}],
+    ['A high pitched voice', {...fresh(), rules:[{field:'pitch', op:'gte', value:reference.pitch.high}]}],
+    ['Talking about how quickly a product sells', {...fresh(), topic:'how quickly a product sells'}],
   ] as const;
   for (const [text, expected] of cases) {
     await t.test(text, async () => {

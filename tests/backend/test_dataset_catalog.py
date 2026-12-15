@@ -97,7 +97,7 @@ class CatalogUpgradeTest(unittest.TestCase):
             for _ in range(2):
                 with closing(SQLiteCatalog(path)) as catalog:
                     db = catalog.db
-                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 9)
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 10)
                     self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
                     self.assertEqual([r[1] for r in db.execute("PRAGMA table_info(recording_metadata)")],
                                      ["recording_id", "source_path", "subset", "transcript"])
@@ -147,11 +147,11 @@ class DatasetCatalogTest(unittest.TestCase):
         for dataset in (self.ami, self.libri):
             self.assertEqual(self.process(dataset, 60).processed_windows, 2)
         threshold, counts, hits = self.catalog.search(self.path, None, 10)
-        self.assertEqual(threshold, 0.5)
+        self.assertEqual(threshold, 3)
         self.assertEqual(counts, [("ami", 1), ("librispeech", 1)])
-        self.assertTrue(all((start, end, score) == (0, 10000, 0.75)
+        self.assertTrue(all((start, end, score) == (0, 10000, 2.0)
                             for _, _, start, end, score, _ in hits))
-        self.assertEqual(self.catalog.search(self.path, 0.8, 10)[2], [])
+        self.assertEqual(self.catalog.search(self.path, 1.8, 10)[2], [])
         changes = self.catalog.db.total_changes
         for dataset in (self.ami, self.libri):
             stats = self.process(dataset, 60)
@@ -175,26 +175,27 @@ class DatasetCatalogTest(unittest.TestCase):
         self.estimator.fail_on = 4
         with self.assertRaisesRegex(RuntimeError, "interrupted"):
             self.process(self.ami, 60)
-        self.assertEqual(self.catalog.search(self.path, 0.5, 10)[2][0][2:4], (0, 10000))
+        self.assertEqual(self.catalog.search(self.path, 2, 10)[2][0][2:4], (0, 10000))
         self.assertEqual(self.catalog.db.execute("SELECT COUNT(*) FROM measurements").fetchone()[0], 3)
         stats = self.process(self.ami, 60)
         self.assertEqual((stats.reused_windows, stats.processed_windows), (1, 2))
-        self.assertEqual([h[2] for h in self.catalog.search(self.path, 0.5, 10)[2]], [10000, 20000])
+        self.assertEqual([h[2] for h in self.catalog.search(self.path, 2, 10)[2]], [10000, 20000])
         self.assertEqual(self.catalog.db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
 
     def test_duration_budget_metadata_changes_and_model_version(self):
-        for dataset in (self.ami, self.libri):
-            self.assertEqual(self.process(dataset, 13.5).seconds, 13.5)
+        self.assertEqual(self.process(self.ami, 13.5).seconds, 13.5)
+        self.assertEqual(self.process(self.libri, 13.5).recordings, 0)
+        self.assertEqual(self.process(self.libri, 20).seconds, 20)
         self.transcript.write_text("7-123-0001 CORRECTED\n")
-        self.assertEqual(self.process(self.libri, 13.5).processed_windows, 0)
+        self.assertEqual(self.process(self.libri, 20).processed_windows, 0)
         self.assertEqual(self.catalog.db.execute(
             "SELECT transcript FROM recording_metadata WHERE subset='dev-clean'").fetchone()[0], "CORRECTED")
         stats = self.process(self.libri, 20)
-        self.assertEqual((stats.reused_windows, stats.processed_windows), (0, 2))
-        self.assertEqual(self.catalog.search(self.path, 0, 20)[1][1], ("librispeech", 2))
+        self.assertEqual((stats.reused_windows, stats.processed_windows), (2, 0))
+        self.assertEqual(self.catalog.search(self.path, 5, 20)[1][1], ("librispeech", 2))
         self.estimator.version = "catalog-test-v2"
         self.assertEqual(self.process(self.libri, 20).processed_windows, 2)
-        self.assertEqual(self.catalog.search(self.path, 0, 20)[1][1], ("librispeech", 2))
+        self.assertEqual(self.catalog.search(self.path, 5, 20)[1][1], ("librispeech", 2))
 
     def test_silence_is_checkpointed_but_omitted_from_search(self):
         sf.write(self.ami_path, np.zeros(16000), 8000)
@@ -258,7 +259,7 @@ class DatasetCatalogTest(unittest.TestCase):
 
     def test_export_reads_active_clips_without_audio_or_inference(self):
         self.process(self.ami, 15)
-        self.process(self.libri, 10)
+        self.process(self.libri, 20)
         self.ami_path.rename(self.ami_path.with_suffix(".moved"))
         results = self.root / "results"
         SQLiteCatalog.export_results(self.path, results, ["ami", "librispeech"])
@@ -267,7 +268,7 @@ class DatasetCatalogTest(unittest.TestCase):
         self.assertEqual([(row["start_ms"], row["end_ms"]) for row in clips], [(0, 7500), (7500, 15000)])
         self.assertTrue(all(row["recording"] == "M1" and row["dataset"] == "ami" for row in clips))
         self.assertIsNone(clips[0]["pitch_hz"])
-        book = json.loads((results / "librispeech/measurements.jsonl").read_text())
+        book = json.loads((results / "librispeech/measurements.jsonl").read_text().splitlines()[0])
         self.assertEqual(book["recording_transcript"], "SOME WORDS")
         self.assertEqual(book["dataset"], "librispeech")
 

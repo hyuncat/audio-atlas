@@ -2,12 +2,17 @@ import {topicLabel} from './embeddings';
 import {CatalogText} from './catalog-text';
 import features from '../data/features.json';
 import { fits, metrics as definitions, type Plan, type Rule } from './filter-plan';
-import { clock, type PassageHit, type Tier } from './search';
+import { clock, laughterAnnotation, type PassageHit, type Tier } from './search';
 import { recordingKey, type Recording } from '../data/catalog';
 
 type Row = typeof features[number];
 const byId = new Map(features.map(r => [r.id,r]));
 const excerpts = features.filter(r => r.scope === 'excerpt');
+const annotated = features.filter(r => r.topic);
+
+function annotatedTopic(row: Row) {
+  return row.topic ?? (row.scope === 'excerpt' ? byId.get(row.parent!)?.topic : undefined);
+}
 
 // Keep the same timed passages and measurements when the optional topic assets fail to load.
 export function textTopicMatches(topic: string) {
@@ -15,7 +20,7 @@ export function textTopicMatches(topic: string) {
   const matches = new Map<string, number>();
   for (const row of excerpts) {
     if (!row.topicEvidence) continue;
-    const text = (row.text + ' ' + (topicLabel(row.id) ?? '')).toLowerCase();
+    const text = (row.text + ' ' + (topicLabel(row.id) ?? annotatedTopic(row) ?? '')).toLowerCase();
     if (terms.length && terms.every(term => text.includes(term))) matches.set(row.id, 1);
   }
   return matches;
@@ -27,6 +32,8 @@ function tested(value: number | null, rule: Rule) {
 
 export function execute(plan: Plan, recording: Recording, topicScores?: ReadonlyMap<string, number>): PassageHit[] {
   const key = recordingKey(recording);
+  const intervalTopic = (start: number, end: number) => annotated.find(row =>
+    row.id.startsWith(key + '/') && row.start <= start && end <= row.end)?.topic ?? undefined;
   if (plan.scope === 'laughter') {
     return recording.laughter.filter(event => {
       const length = event.end - event.start;
@@ -35,14 +42,15 @@ export function execute(plan: Plan, recording: Recording, topicScores?: Readonly
     }).map(event => {
       const point = event.start === event.end;
       const description = point ? 'AMI timestamp at ' + clock(event.start, true) + ' · playing surrounding audio'
-        : event.source === 'AMI' ? 'AMI annotation' : 'Possible laughter · detected in meeting audio';
+        : event.source === 'AMI' ? 'AMI annotation' : laughterAnnotation;
+      const start = point ? Math.max(0, event.start - 1000) : event.start;
+      const end = point ? Math.min(recording.index.duration, event.end + 1000) : event.end;
       return {
         id: key + '/laughter/' + event.id, recordingKey: key, fullSource: true, description,
-        event:event.speaker ? undefined : description,
+        event:event.speaker ? undefined : laughterAnnotation,
         measurements:{event_ms:event.end - event.start, detectorScore:event.score},
-        start: point ? Math.max(0, event.start - 1000) : event.start,
-        end: point ? Math.min(recording.index.duration, event.end + 1000) : event.end,
-        voices: event.speaker ? [{speaker:event.speaker, before:'', during:'[laughter]', after:''}] : [],
+        start, end, topic:intervalTopic(start, end),
+        voices: event.speaker ? [{speaker:event.speaker, before:'', during:laughterAnnotation, after:''}] : [],
       };
     });
   }
@@ -50,7 +58,7 @@ export function execute(plan: Plan, recording: Recording, topicScores?: Readonly
     const tier = plan.rules.find(r => r.field === 'speakers')!.value as Tier;
     return recording.index.tiers[tier].filter(p => plan.rules.every(r =>
       r.field === 'speakers' || fits((p.end - p.start) / 1000, r))).map(p => ({
-        ...p, measurements:{tier}, recordingKey:key, id:key + '/' + p.start + '-' + p.end,
+        ...p, topic:intervalTopic(p.start, p.end), measurements:{tier}, recordingKey:key, id:key + '/' + p.start + '-' + p.end,
       }));
   }
   const metrics = plan.rules.filter(r => Object.hasOwn(excerpts[0].values, r.field));
@@ -75,10 +83,11 @@ export function execute(plan: Plan, recording: Recording, topicScores?: Readonly
     const parent = byId.get(sample.parent!);
     const measures = [...new Set(metrics.map(r => rowValue(sample, r)))];
     if (gaps.length) measures.push(parent!.gap + ' s between speakers');
-    const title = target.scope === 'meeting' ? recording.title : target.topic ?? (topicScores && parent?.topic);
+    const topic = topicLabel(target.id) ?? annotatedTopic(target) ?? undefined;
+    const title = topic ?? (target.scope === 'meeting' ? recording.title : undefined);
     return {
       id: target.id, recordingKey: key, start: target.start, end: target.end, fullSource: true,
-      topic:topicLabel(target.id),
+      topic,
       aligned:target === sample ? undefined : [{start:sample.start,end:sample.end,metrics:{...sample.values,
         speakers:sample.speakers.length, wordCount:sample.wordCount, rateTimeMs:sample.rateTimeMs}}],
       measurements:{...target.values, speakers:target.speakers.length,

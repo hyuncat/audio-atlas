@@ -1,13 +1,16 @@
-import reference from '../data/feature-reference.json';
+import distribution from '../data/feature-reference.json';
+const {qualityMos, level, pitch, pitchRange, levelRange, rate, snr} = distribution.metrics;
+export const reference = {qualityMos, level, pitch, pitchRange, levelRange, rate, snr};
 export const scopes = { excerpt: 'Speaker excerpts', conversation: 'Conversations', meeting: 'Whole meeting', overlap: 'Simultaneous speech', laughter: 'Laughter' };
 export const predictions = {
   qualityMos: {label:'Overall quality', unit:'MOS', description:'Predicted overall listening quality. Higher is better.'},
-  rawMos: {label:'Noisiness', unit:'MOS', description:'Higher means less noise. The separate 0–1 noise score runs in the opposite direction.'},
-  discontinuityMos: {label:'Discontinuity', unit:'MOS', description:'Higher means smoother audio with fewer perceived breaks or dropouts.'},
-  colorationMos: {label:'Coloration', unit:'MOS', description:'Higher means less alteration of the sound, such as muffling or tinny speech.'},
-  loudnessMos: {label:'Loudness', unit:'MOS', description:'Higher means a more suitable listening level. Use median volume for loud or quiet speech.'},
+  rawMos: {label:'Subjective noise score', unit:'MOS', description:'NISQA rates noisiness from 1 to 5. Higher means less audible noise.'},
+  discontinuityMos: {label:'Continuity', unit:'MOS', description:'Higher means smoother audio with fewer perceived breaks or dropouts.'},
+  colorationMos: {label:'Natural tone', unit:'MOS', description:'Higher means less alteration of the sound, such as muffling or tinny speech.'},
+  loudnessMos: {label:'Volume comfort', unit:'MOS', description:'Higher means a more suitable listening level. Use median volume for loud or quiet speech.'},
 };
 export type MosMetric = keyof typeof predictions;
+export const qualityFields = ['qualityMos', 'discontinuityMos', 'colorationMos', 'loudnessMos'] as const satisfies readonly MosMetric[];
 export const isMos = (field: string): field is MosMetric => Object.hasOwn(predictions, field);
 export const metrics = {
   speakers: { label: 'Distinct speakers', unit: '', description: 'Number of distinct voices in the interval. In overlap scope, number active simultaneously.' },
@@ -40,16 +43,19 @@ export const fits = (n: number, r: Rule) => {
     case 'gte': return n >= r.value;
   }
 };
-export const ruleLabel = (r: Rule, scope: Scope) =>
-  [(scope === 'overlap' && r.field === 'speakers') ? 'Voices at once' : metrics[r.field].label,
-    operators[r.op], r.value, isMos(r.field) ? 'out of 5' : metrics[r.field].unit].filter(x => x !== '').join(' ');
+export function ruleLabel(r: Rule, scope: Scope) {
+  const {label, unit} = metrics[r.field];
+  const name = scope === 'overlap' && r.field === 'speakers' ? 'Voices at once' : label;
+  const value = isMos(r.field) ? `${r.value}/5` : [r.value, unit].filter(part => part !== '').join(' ');
+  return `${name} ${operators[r.op]} ${value}`;
+}
 export const planLabels = (p: Plan) => [scopes[p.scope], p.speaker && 'Speaker ' + p.speaker,
   p.topic && 'Topic · ' + p.topic, ...p.rules.map(r => ruleLabel(r, p.scope))].filter(Boolean);
 
 export function validatePlan(input: unknown): Plan {
   const p = input as Plan;
   if (!p || !Object.hasOwn(scopes, p.scope) || typeof p.speaker !== 'string' || !/^([A-D])?$/.test(p.speaker)
-    || typeof p.topic !== 'string' || p.topic.length > 160 || !Array.isArray(p.rules) || p.rules.length > 20
+    || typeof p.topic !== 'string' || p.topic.length > 160 || !Array.isArray(p.rules) || p.rules.length > 2 * Object.keys(metrics).length
     || Object.keys(p).some(k => !['scope','speaker','topic','rules'].includes(k))) throw Error('Unrecognized search filters.');
   for (const r of p.rules) {
     if (!r || !Object.hasOwn(metrics, r.field) || !Object.hasOwn(operators, r.op) || !Number.isFinite(r.value)
@@ -57,7 +63,7 @@ export function validatePlan(input: unknown): Plan {
     if (r.field === 'speakers' && (!Number.isInteger(r.value) || r.value < 1 || r.value > 4))
       throw Error('Speaker count must be a whole number from 1 to 4.');
     if (isMos(r.field) && (r.value < 1 || r.value > 5))
-      throw Error('Choose a mean opinion score (MOS) from 1 to 5.');
+      throw Error('Choose a score from 1 to 5.');
   }
   if (p.scope === 'overlap') {
     const counts = p.rules.filter(r => r.field === 'speakers');
@@ -71,21 +77,28 @@ export function validatePlan(input: unknown): Plan {
   return p;
 }
 
-export { reference };
+export function relativeRule(field: keyof typeof reference, direction: 'high' | 'low'): Rule {
+  const value = reference[field][direction];
+  if (value == null) throw Error('The library has no measured cutoff for ' + metrics[field].label.toLowerCase() + '.');
+  return {field, op: direction === 'high' ? 'gte' : 'lte', value};
+}
 export const presets = {
-  lowQuality: {field: 'qualityMos', op: 'lt', value: 3},
-  highQuality: {field: 'qualityMos', op: 'gte', value: 4},
-  quiet: {field: 'level', op: 'lte', value: reference.level.low}, loud: {field: 'level', op: 'gte', value: reference.level.high},
-  highPitch: {field: 'pitch', op: 'gte', value: reference.pitch.high}, lowPitch: {field: 'pitch', op: 'lte', value: reference.pitch.low},
+  get lowQuality() { return relativeRule('qualityMos', 'low'); },
+  get highQuality() { return relativeRule('qualityMos', 'high'); },
+  get quiet() { return relativeRule('level', 'low'); }, get loud() { return relativeRule('level', 'high'); },
+  get slow() { return relativeRule('rate', 'low'); }, get fast() { return relativeRule('rate', 'high'); },
+  get highPitch() { return relativeRule('pitch', 'high'); }, get lowPitch() { return relativeRule('pitch', 'low'); },
 } satisfies Record<string, Rule>;
 
-export const descriptors: [RegExp, Rule][] = [
-  [/\b(?:quiet|soft[- ]spoken|low[- ]volume)(?:\s+(?:speech|speaking))?\b/i, presets.quiet],
-  [/\b(?:loud|high[- ]volume)(?:\s+(?:speech|speaking))?\b/i, presets.loud],
-  [/\blow[- ]quality(?:\s+recordings?(?:\s+conditions)?)?\b/i, presets.lowQuality],
-  [/\bhigh[- ]quality(?:\s+recordings?(?:\s+conditions)?)?\b/i, presets.highQuality],
-  [/\bhigh[- ]pitch(?:ed)?\b/i, presets.highPitch],
-  [/\blow[- ]pitch(?:ed)?\b/i, presets.lowPitch],
+export const descriptors: [RegExp, keyof typeof presets][] = [
+  [/\bslow(?:ly)?\s+(?:speech|speaking|talking)\b/i, 'slow'],
+  [/\b(?:fast|quickly)\s+(?:speech|speaking|talking)\b/i, 'fast'],
+  [/\b(?:quiet|soft[- ]spoken|low[- ]volume)(?:\s+(?:speech|speaking))?\b/i, 'quiet'],
+  [/\b(?:loud|high[- ]volume)(?:\s+(?:speech|speaking))?\b/i, 'loud'],
+  [/\blow[- ](?:overall )?quality(?:\s+recordings?(?:\s+conditions)?)?\b/i, 'lowQuality'],
+  [/\bhigh[- ](?:overall )?quality(?:\s+recordings?(?:\s+conditions)?)?\b/i, 'highQuality'],
+  [/\bhigh[- ]pitch(?:ed)?\b/i, 'highPitch'],
+  [/\blow[- ]pitch(?:ed)?\b/i, 'lowPitch'],
 ];
 
 export function speakerMentioned(id: string, query: string) {
@@ -102,51 +115,25 @@ export function readModelPlan(result: unknown, query: string): Plan {
   const {issue, ...plan} = result as Record<string,unknown> & {issue:string};
   if (issue.trim()) throw Error(issue.slice(0, 240));
   if (typeof plan.speaker === 'string' && /^[A-D]$/.test(plan.speaker) && !speakerMentioned(plan.speaker, query))
-    throw Error('The parser picked an unnamed speaker. Rephrase the query or choose a speaker in Filters.');
+    throw Error('The parser picked an unnamed speaker. Rephrase the search or include a speaker label in the query.');
   if (!Array.isArray(plan.rules)) throw Error('The model returned incomplete filters.');
   const topic = typeof plan.topic === 'string' ? plan.topic.trim().toLowerCase() : '';
   const source = query.toLowerCase();
   if (topic && !source.includes(topic))
     throw Error('The discussion topic could not be traced to your query. Rephrase it or use the panel.');
-  const rules = plan.rules.filter(rule => {
-    const phrase = typeof rule?.phrase === 'string' ? rule.phrase.trim().toLowerCase() : '';
-    // Words used only inside the discussion subject provide no separate measurement evidence.
-    return !topic || !phrase || !topic.includes(phrase) || source.replace(topic, '\u0000').includes(phrase);
-  }).map(rule => {
-    if (!rule || typeof rule.phrase !== 'string' || !rule.phrase.trim() || !source.includes(rule.phrase.trim().toLowerCase()))
-      throw Error('A filter could not be traced to your query. Rephrase it or use the panel.');
-    const {phrase, ...numeric} = rule;
-    if (numeric.field === 'speakers' && !/\b(\d+|one|two|three|four|single|solo|both|multiple|overlap(?:ping)?|simultaneous(?:ly)?)\b/i.test(phrase))
-      throw Error('The speaker count is unclear. Choose the count in the filter panel.');
-    // Only use a number verbatim when its unit matches the measured feature.
-    // A relative threshold or an alternative unit needs a conversion.
-    const units: Partial<Record<Metric, RegExp>> = {
-      pitch:/(-?\d+(?:\.\d+)?)\s*Hz\b/i, level:/(-?\d+(?:\.\d+)?)\s*dBFS\b/i,
-      rate:/(\d+(?:\.\d+)?)\s*(?:WPM|words per minute)\b/i,
-      snr:/(-?\d+(?:\.\d+)?)\s*dB\b/i, pitchRange:/(\d+(?:\.\d+)?)\s*Hz\b/i,
-      levelRange:/(\d+(?:\.\d+)?)\s*dB\b/i,
-    };
-    if (numeric.field === 'pitchRange' && /semitones?/i.test(phrase))
-      throw Error('Enter pitch range in Hz.');
-    const literal = units[numeric.field as Metric]?.exec(phrase);
-    if (literal) numeric.value = Number(literal[1]);
-    if (numeric.value === 'high' || numeric.value === 'low') {
-      if (numeric.field === 'qualityMos')
-        return {...(numeric.value === 'high' ? presets.highQuality : presets.lowQuality)};
-      if (!Object.hasOwn(reference, numeric.field))
+  const delivery = topic ? source.replace(topic, ' ') : source;
+  const hasQuantity = /\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|half|quarter)\b/i.test(delivery);
+  const rules = plan.rules.map(rule => {
+    if (!rule || typeof rule !== 'object') throw Error('The model returned incomplete filters.');
+    if (rule.field === 'pitchRange' && /semitones?/i.test(delivery)) throw Error('Enter pitch range in Hz.');
+    if (rule.value === 'high' || rule.value === 'low') {
+      if (!Object.hasOwn(reference, rule.field))
         throw Error('Choose a numeric threshold for this measurement in Filters.');
-      const cutoff = reference[numeric.field as keyof typeof reference];
-      return {field: numeric.field, op: numeric.value === 'high' ? 'gte' : 'lte', value: cutoff[numeric.value as 'high' | 'low']};
+      return relativeRule(rule.field as keyof typeof reference, rule.value);
     }
-    if (numeric.field !== 'speakers' && !/\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|half|quarter)\b/i.test(phrase))
+    if (rule.field !== 'speakers' && !hasQuantity)
       throw Error('The parser supplied a numeric threshold without a quantity in your query.');
-    if (numeric.field !== 'speakers' || plan.scope !== 'overlap') {
-      if (/\b(at least|no less than|or (?:more|higher))\b/i.test(phrase)) numeric.op = 'gte';
-      else if (/\b(at most|no more than|or (?:less|lower))\b/i.test(phrase)) numeric.op = 'lte';
-      else if (/\b(above|over|higher than|more than|greater than|longer than)\b/i.test(phrase)) numeric.op = 'gt';
-      else if (/\b(below|under|lower than|less than|shorter than)\b/i.test(phrase)) numeric.op = 'lt';
-    }
-    return numeric;
+    return rule;
   });
   const actorOnly = actingSpeaker.test(query)
     && !soloSpeech.test(query) && !singleVoice.test(query);

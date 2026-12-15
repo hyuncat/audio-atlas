@@ -22,7 +22,7 @@ class NoisinessPilotTest(unittest.TestCase):
         estimator = NoisinessEstimator(paths["nisqa_model"])
         uri = paths["database"].as_uri() + "?mode=ro"
         with WorkerPool.processing_environment(), closing(sqlite3.connect(uri, uri=True)) as db:
-            cutoff = db.execute("SELECT min_noise_score FROM filter_presets WHERE name='noisy'").fetchone()[0]
+            cutoff = db.execute("SELECT max_noisiness_mos FROM filter_presets WHERE name='noisy'").fetchone()[0]
             for dataset in ("ami", "librispeech"):
                 with self.subTest(dataset=dataset):
                     row = db.execute("""SELECT source_path,start_frame,end_frame,noise_score
@@ -31,7 +31,7 @@ class NoisinessPilotTest(unittest.TestCase):
                                      (dataset, estimator.version)).fetchone()
                     self.assertIsNotNone(row)
                     path, start, end, clean_score = row
-                    self.assertLess(clean_score, cutoff)
+                    self.assertGreater(clean_score, cutoff)
                     signal, rate = sf.read(path, start=start, stop=end, dtype="float32", always_2d=True)
                     noisy = self.add_equal_power_noise(signal.mean(axis=1))
                     with io.BytesIO() as buffer:
@@ -41,7 +41,7 @@ class NoisinessPilotTest(unittest.TestCase):
                             scores, reason = estimator.score(audio, Window(0, len(noisy)))
                     self.assertIsNone(reason)
                     # On the model's native 1–5 scale lower values mean noisier speech.
-                    self.assertLessEqual(scores.noisiness, 5 - 4 * cutoff)
+                    self.assertLessEqual(scores.noisiness, cutoff)
 
     @staticmethod
     def add_equal_power_noise(signal):

@@ -3,7 +3,6 @@ import gzip
 import json
 from contextlib import closing
 from pathlib import Path
-from statistics import fmean, pstdev
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
@@ -41,25 +40,11 @@ class MeetingFeatureIndex:
         _, units, _, laughs = read_meeting(annotations, "ES2002a", round(1000 * len(pcm) / rate))
         add_speech_timing(self.report, units, laughs, pcm, rate, self.models_dir / "efficientsed")
 
-    @staticmethod
-    def reference(rows):
-        reference = {}
-        for field in ("level", "pitch", "pitchRange", "levelRange", "rate", "snr"):
-            values = [r["values"][field] for r in rows if r["scope"] == "excerpt"
-                      and not r.get("sourceExcerpt") and r["values"][field] is not None]
-            if len(values) < 2:
-                raise ValueError(f"At least two measured excerpts are needed for relative {field} filters")
-            mean, sd = fmean(values), pstdev(values)
-            reference[field] = {"count": len(values), "mean": mean, "sd": sd,
-                                "low": round(mean - sd, 2), "high": round(mean + sd, 2)}
-        return reference
-
     def write(self, directory: Path):
         from processing.topics.index import build_topic_index
         from processing.topics.labels import import_legacy_labels
 
         rows = [passage_features(record, self.timeline) for record in self.report["records"]]
-        reference = self.reference(rows)
         with closing(SQLiteCatalog(self.database)) as catalog:
             import_legacy_labels(catalog.db, self.database.parents[1] / "work/cache/semantic-labels.json")
             index = build_topic_index(rows, catalog.db, self.models_dir / "passage-nli", model=directory / "topic-model")
@@ -72,4 +57,3 @@ class MeetingFeatureIndex:
             staged.replace(directory / staged.name)
         (directory / "laughter.json").write_text(json.dumps(self.report["laughter"], indent=2) + "\n")
         (directory / "features.json").write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n]\n")
-        (directory / "feature-reference.json").write_text(json.dumps(reference, indent=2) + "\n")

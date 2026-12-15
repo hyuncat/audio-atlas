@@ -1,4 +1,5 @@
 // Same-origin, loopback-only transport for the browser's SQLite snapshot and source audio.
+import {NoiseQuery} from '../../src/lib/noise-query.ts';
 import {execFile} from 'node:child_process';
 import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
@@ -50,10 +51,10 @@ export class LocalLibrary {
         let plan;
         try { plan = filters ? JSON.parse(filters) : {}; } catch { return error(400, 'Invalid filters.'); }
         if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return error(400, 'Invalid filters.');
-        const threshold = params.get('noise');
-        const noise = threshold === 'preset' || threshold === null ? threshold : Number(threshold);
-        if (typeof noise === 'number' && (!Number.isFinite(noise) || noise < 0 || noise > 1)) return error(400, 'Invalid noise score.');
-        const options = JSON.stringify({plan,noise,direction:params.get('direction') === 'max' ? 'max' : 'min'});
+        let filter;
+        try { filter = NoiseQuery.saved(params); }
+        catch { return error(400, 'Invalid noise score.'); }
+        const options = JSON.stringify({plan,noise:filter.threshold,direction:filter.direction});
         const {stdout} = await run('python3', [notesReader, key, query, date, options],
           {maxBuffer: 16 * 1024 * 1024});
         const result = JSON.parse(stdout);

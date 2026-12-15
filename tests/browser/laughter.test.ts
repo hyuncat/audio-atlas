@@ -14,7 +14,10 @@ test('typed laughter and the manual scope find the same playable events without 
   const hits = execute(plan, meeting);
   assert.equal(hits.length, meeting.laughter.length);
   assert.ok(hits.every(h => h.fullSource && h.start >= 0 && h.start < h.end && h.end <= meeting.index.duration));
-  assert.ok(hits.some(h => !h.voices.length && h.description?.includes('Possible laughter')));
+  const detected = hits.filter(h => !h.voices.length);
+  assert.ok(detected.length);
+  assert.ok(detected.every(h => h.event === '[laughter]' && h.description === '[laughter]'));
+  assert.ok(hits.flatMap(h => h.voices).every(v => v.during === '[laughter]'));
   assert.deepEqual(parseLocal('talking about laughter'), {...fresh(), topic:'laughter'});
   assert.equal(parseLocal('laughter without overlapping voices'), null);
 });

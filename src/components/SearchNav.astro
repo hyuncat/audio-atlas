@@ -13,6 +13,12 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   {Object.entries(links).map(([key, {label, path}]) =>
     <a class:list={{contact: key === 'contact'}} href={base + path} aria-current={active === key ? 'page' : undefined}>{label}</a>
   )}
+  <button id="theme-switch" type="button" role="switch" aria-label="Dark mode" aria-checked="false" disabled>
+    <span class="theme-track" aria-hidden="true">
+      <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+      <svg class="moon" viewBox="0 0 24 24"><path d="M20.5 14.4A9 9 0 0 1 9.6 3.5a9 9 0 1 0 10.9 10.9Z"/></svg>
+    </span>
+  </button>
 </nav>
 
 <style>
@@ -34,15 +40,78 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
     border-bottom: 2px solid transparent;
     text-decoration: none;
   }
-  a:hover, [aria-current] { color: var(--purple); }
+  a:hover, [aria-current] { color: var(--accent); }
   [aria-current] { border-color: currentColor; border-image: var(--spectrum) 1; }
   a:focus-visible { outline-offset: -2px; }
   .contact { margin-inline-start: auto; }
+  #theme-switch {
+    appearance: none;
+    flex: none;
+    align-self: center;
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 2rem;
+    background: transparent;
+  }
+  #theme-switch:disabled { visibility: hidden; }
+  .theme-track {
+    --thumb: 1.4rem;
+    --gap: .3rem;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, var(--thumb));
+    column-gap: var(--gap);
+    place-items: center;
+    padding: 3px;
+    color: var(--muted);
+    border: 1px solid var(--control-line);
+    border-radius: inherit;
+    background: var(--panel);
+  }
+  .theme-track::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: var(--thumb);
+    height: var(--thumb);
+    border-radius: 50%;
+    background: var(--yellow);
+  }
+  .theme-track svg {
+    position: relative;
+    width: var(--thumb);
+    height: var(--thumb);
+    padding: .23rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  :global(:root[data-theme="light"]) .sun { color: var(--umber); }
+  :global(:root[data-theme="dark"]) .theme-track::before { transform: translateX(calc(var(--thumb) + var(--gap))); background: var(--accent); }
+  :global(:root[data-theme="dark"]) .moon { color: var(--on-accent); }
+  @media (hover: hover) {
+    [aria-checked="false"] .moon:hover { color: var(--accent); stroke-width: 2.2; }
+    [aria-checked="true"] .sun:hover { color: var(--umber); stroke-width: 2.2; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .theme-track::before { transition: transform 200ms cubic-bezier(.2,.8,.2,1), background-color 200ms ease; }
+    .theme-track svg { transition: color 160ms ease, stroke-width 160ms ease; }
+  }
+  @media (forced-colors: active) {
+    #theme-switch .theme-track::before { background: Highlight; forced-color-adjust: none; }
+    #theme-switch[aria-checked="false"] .sun, #theme-switch[aria-checked="true"] .moon { color: HighlightText; forced-color-adjust: none; }
+  }
   @media (max-width: 800px) {
     nav { padding-inline: 1rem; }
   }
   @media (max-width: 460px) {
-    nav { padding-inline: 3vw; gap: 3vw; font-size: clamp(.75rem, 3.55vw, .9rem); }
+    nav { padding-inline: 2.5vw; gap: 1.8vw; font-size: clamp(.75rem, 3.55vw, .9rem); }
     a { padding-block: 1rem; }
   }
 </style>

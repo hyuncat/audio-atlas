@@ -1,6 +1,8 @@
 """Build speaker timelines and find continuous intervals of simultaneous speech."""
 from collections import Counter, defaultdict
+from bisect import bisect_left
 from xml.etree import ElementTree
+from zipfile import ZipFile
 
 
 def timed_word(item):
@@ -10,6 +12,15 @@ def timed_word(item):
     if end > start:
         return start, end, item.text
     return None
+
+
+def word_midpoints(tracks):
+    return sorted((start + end) // 2 for words in tracks.values() for start, end, _ in words)
+
+
+def count_words(midpoints, start, end):
+    """Assign a word crossing a clip boundary to exactly one interval."""
+    return bisect_left(midpoints, end) - bisect_left(midpoints, start)
 
 
 class SpeakerTimeline:
@@ -28,6 +39,17 @@ class SpeakerTimeline:
             root = ElementTree.fromstring(archive.read(f"words/{meeting}.{speaker}.words.xml"))
             tracks[speaker] = sorted(word for item in root.findall("w") if (word := timed_word(item)))
         return cls(tracks)
+
+    @classmethod
+    def recording_words(cls, path, meeting):
+        if path.is_file():
+            prefix, suffix = f"words/{meeting}.", ".words.xml"
+            with ZipFile(path) as archive:
+                speakers = [name[len(prefix):-len(suffix)] for name in archive.namelist()
+                            if name.startswith(prefix) and name.endswith(suffix)]
+                if speakers:
+                    return cls.from_archive(archive, meeting, speakers).tracks
+        return None
 
     def speakers_between(self, start, end):
         return sorted(speaker for speaker, track in self.tracks.items()

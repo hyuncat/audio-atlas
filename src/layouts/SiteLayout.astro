@@ -5,6 +5,7 @@ import '@fontsource/instrument-serif/latin-400-italic.css';
 import '@fontsource-variable/dm-sans/wght.css';
 import '../styles/site.css';
 import SearchNav from '../components/SearchNav.astro';
+import SlicedWaves from '../components/SlicedWaves.astro';
 
 interface Props {
   active: ComponentProps<typeof SearchNav>['active'];
@@ -19,11 +20,50 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>
+      (() => {
+        const key = 'david-search-theme';
+        const system = window.matchMedia('(prefers-color-scheme: dark)');
+        let preference;
+        let toggle;
+
+        function apply() {
+          const dark = preference === 'dark' || (preference !== 'light' && system.matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          toggle?.setAttribute('aria-checked', String(dark));
+        }
+
+        function restore() {
+          try { preference = localStorage.getItem(key); } catch { /* Storage may be disabled. */ }
+          apply();
+        }
+
+        restore();
+        system.addEventListener('change', apply);
+        window.addEventListener('storage', event => {
+          if (event.key === key || event.key === null) restore();
+        });
+        window.addEventListener('pageshow', event => {
+          if (event.persisted) restore();
+        });
+        document.addEventListener('DOMContentLoaded', () => {
+          toggle = document.getElementById('theme-switch');
+          apply();
+          toggle.disabled = false;
+          toggle.addEventListener('click', () => {
+            preference = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            apply();
+            try { localStorage.setItem(key, preference); } catch { /* Keep the choice for this page. */ }
+          });
+        });
+      })();
+    </script>
     {description && <meta name="description" content={description} />}
     <link rel="icon" href={base + 'favicon.svg'} type="image/svg+xml" />
     <title>{title} · David Search</title>
   </head>
   <body>
+    <SlicedWaves />
     <SearchNav active={active} />
     <slot />
   </body>

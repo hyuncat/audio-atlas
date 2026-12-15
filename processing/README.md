@@ -4,13 +4,13 @@ The example has 21 min 12.64 s of original mono headset-mix PCM at 16 kHz. AMI s
 
 ## Run
 
-From the repository root, use Python 3.11+ and FFmpeg. Place the original WAV in `resources/datasets/ami/` and `annotations.zip` in that folder or its parent. Install `processing/catalog-requirements.txt` and follow the [shared Attune setup](../README.md#local-sqlite-pilot-across-two-datasets). The report always includes Attune pitch and level.
+From the repository root, use Python 3.11+ and FFmpeg. Place the original WAV in `resources/datasets/ami/` and `annotations.zip` in that folder or its parent. Install `processing/catalog-requirements.txt` and follow the [shared Attune setup](../docs/development.md#local-sqlite-pilot-across-two-datasets). The report always includes Attune pitch and level.
 
 ```sh
 python process_dataset.py
 ```
 
-The importer analyzes all selected recordings. It stores speaker summaries, searchable passages and recording profiles in `results/audio_metadata.sqlite`. The corresponding vectors live in `results/embeddings.sqlite`. Run `python -m processing.search_index` to export playback bounds, generate short passage descriptions with local Ollama and embed them for the browser. The 237 original turns form the acoustic reference population. Topic search uses 391 sentence- and clause-level passages on the individual speaker tracks. Each has its own acoustic measurements. The indexer caches Ollama descriptions in the catalog’s `semantic_labels` table and downloads the pinned entailment model to `resources/models/passage-nli/` on first use. Generated descriptions that fail its evidence check are omitted. Every passage retains its transcript embedding.
+The importer analyzes all selected recordings. It stores speaker summaries, searchable passages and recording profiles in `results/audio_metadata.sqlite`. The corresponding vectors live in `results/embeddings.sqlite`. Run `python -m processing.search_index` to export playback bounds, generate short passage descriptions with local Ollama and embed them for the browser. Topic search uses 391 sentence- and clause-level passages on the individual speaker tracks. Each has its own acoustic measurements. The indexer caches Ollama descriptions in the catalog’s `semantic_labels` table and downloads the pinned entailment model to `resources/models/passage-nli/` on first use. Generated descriptions that fail its evidence check are omitted. Every passage retains its transcript embedding.
 
 ## Feature checklist
 

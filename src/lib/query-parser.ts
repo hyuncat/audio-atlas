@@ -1,19 +1,20 @@
-import { fresh, descriptors, actingSpeaker, soloSpeech, singleVoice, validatePlan, type MosMetric, type Plan, type Rule } from './filter-plan';
+import { fresh, descriptors, presets, actingSpeaker, soloSpeech, singleVoice, relativeRule, validatePlan, type MosMetric, type Plan, type Rule } from './filter-plan';
 import { interpretQuery } from './model-query';
 import { parseLaughter, parseOverlap } from './search';
 
 const ratings: Record<string, MosMetric> = {
   quality:'qualityMos', noisiness:'rawMos', discontinuity:'discontinuityMos',
-  coloration:'colorationMos', loudness:'loudnessMos',
+  coloration:'colorationMos', loudness:'loudnessMos', continuity:'discontinuityMos',
+  'natural tone':'colorationMos', 'volume comfort':'loudnessMos',
 };
-const ratingExpression = /\b(?:(human|predicted|nisqa)\s+)?(?:(?:overall |speech )?(quality|noisiness|discontinuity|colou?ration|loudness)(?: (?:mos|score))?|mos)\s*(at least|at most|over|above|under|below|(?:higher|greater|more|lower|less) than|>=|<=|≥|≤|>|<|=|equal to)\s*(-?\d*\.?\d+)(?:\s*mos\b)?(?:\s+and\b)?/g;
+const ratingExpression = /\b(?:(human|predicted|nisqa)\s+)?(?:(?:overall |speech )?(quality|noisiness|(?:dis)?continuity|colou?ration|natural tone|loudness|volume comfort)(?: (?:mos|score))?|mos)\s*(at least|at most|over|above|under|below|(?:higher|greater|more|lower|less) than|>=|<=|≥|≤|>|<|=|equal to)\s*(-?\d*\.?\d+)(?:\s*mos\b)?(?:\s+and\b)?/g;
 
 // Offline fallback accepts complete filter expressions and explicitly introduced subjects.
 export function parseLocal(text: string): Plan | null {
   const laughter = parseLaughter(text);
   if (laughter) return laughter;
   if (/^(?:(?:find|show|play)\s+(?:me\s+)?)?(?:speaker\s+|participant\s+)?[a-d][?.!]?$/i.test(text.trim()))
-    throw Error('Choose speaker excerpts, conversations or the whole meeting in Filters.');
+    throw Error('Include a result type in your search, such as “clips with speaker A”.');
   const overlap = parseOverlap(text);
   if (overlap) return overlap;
   const p = fresh();
@@ -25,7 +26,7 @@ export function parseLocal(text: string): Plan | null {
   }
   rest = rest.replace(actingSpeaker, ' ');
   // Parse a trailing subject before looking for feature words inside it.
-  const subject = /\b(?:(?:talk(?:s|ing)?|speak(?:s|ing)?)\s+about|about|discuss(?:ing|es)?)\s+(?:(?:a|an|the)\s+)?(.+)$/.exec(rest);
+  const subject = /\b(?:about|discuss(?:ing|es)?)\s+(?:(?:a|an|the)\s+)?(.+)$/.exec(rest);
   if (subject) {
     const words = subject[1].trim();
     if (!/^[\p{L}\p{N}][\p{L}\p{N}\s'-]*$/u.test(words) || words.length > 160 ||
@@ -38,9 +39,20 @@ export function parseLocal(text: string): Plan | null {
     p.rules.push({field:'speakers',op:'eq',value:n === 'single' ? 1 : names.includes(n) ? names.indexOf(n) : Number(n)});
     return ' ';
   });
-  for (const [pattern,rule] of descriptors) {
-    rest = rest.replace(pattern, () => { p.rules.push({...rule}); return ' '; });
+  // Match compound measures before "low pitch" or "high volume" can consume their prefix.
+  const relativeFields = {
+    'pitch range':'pitchRange', 'volume range':'levelRange', 'speaking rate':'rate',
+    'median pitch':'pitch', 'median volume':'level', 'snr':'snr', 'estimated snr':'snr',
+  } as const;
+  rest = rest.replace(/\b(low|high)[- ](pitch range|volume range|speaking rate|median pitch|median volume|(?:estimated )?snr)\b/g,
+    (_, direction: 'low' | 'high', measure: keyof typeof relativeFields) => {
+      p.rules.push(relativeRule(relativeFields[measure], direction));
+      return ' ';
+    });
+  for (const [pattern,preset] of descriptors) {
+    rest = rest.replace(pattern, () => { p.rules.push({...presets[preset]}); return ' '; });
   }
+  if (subject) rest = rest.replace(/\b(?:talk(?:s|ing)?|speak(?:s|ing)?)\s*$/, ' ');
   rest = rest.replace(/\b(?:speaker|participant) ([a-d])\b/g, (_, id) => {
     if (p.speaker && p.speaker !== id.toUpperCase()) return _;
     p.speaker = id.toUpperCase(); return ' ';
@@ -50,8 +62,6 @@ export function parseLocal(text: string): Plan | null {
     'over':'gt','above':'gt','higher than':'gt','greater than':'gt','more than':'gt',
     'under':'lt','below':'lt','lower than':'lt','less than':'lt'};
   rest = rest.replace(ratingExpression, (phrase, source, name, op, value) => {
-    // Bare "noisiness" uses the separate 0–1 control. Its MOS must be explicit.
-    if (name === 'noisiness' && !source && !phrase.includes('mos')) return phrase;
     if (source === 'human') throw Error('Only model predictions are available for speech quality.');
     const field = ratings[(name || 'quality').replace('colour','color')];
     p.rules.push({field, op:comparisons[op], value:Number(value)});
@@ -84,7 +94,7 @@ export function parseLocal(text: string): Plan | null {
     .replace(/^(?:(?:with|where|who|of|at|a|an|the|speaking|speech|audio)\b\s*)+/, '')
     .replace(/(?:^|\s)(?:at|with|and|please)$/, '').trim();
   if (p.speaker && !p.rules.length && !scope && !p.topic && !rest)
-    throw Error('Play a speaker excerpt, a conversation or the whole meeting? Choose a scope in Filters.');
+    throw Error('Include a result type in your search, such as “clips with speaker A”.');
   if (rest || !(p.rules.length || scope || p.speaker || p.topic)) return null;
   return validatePlan(p);
 }
@@ -115,7 +125,7 @@ async function parseRemote(text: string, signal: AbortSignal): Promise<Plan> {
   }
   return interpretQuery(text, async (prompt, input, schema) => {
     const result = await post('/__ollama/chat', {
-      model:import.meta.env.PUBLIC_OLLAMA_MODEL || 'llama3.1:8b', format:schema ?? 'json', stream:false,
+      model:import.meta.env.PUBLIC_OLLAMA_MODEL || 'llama3.1:8b', format:schema, stream:false,
       options:{temperature:0,num_predict:320},
       messages:[{role:'system',content:prompt},{role:'user',content:input}],
     }, signal);

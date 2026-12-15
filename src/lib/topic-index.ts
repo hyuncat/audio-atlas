@@ -31,11 +31,13 @@ export function createRanker(index: TopicIndex) {
   const entries = index.entries;
   const stopWords = new Set(index.stopWords);
   const conversational = new Set([...stopWords, ...'very good great nice fine cool excellent thanks thank you alright superb lovely yep yes sure exactly'.split(' ')]);
+  const annotations = new Map(rows.filter(row => row.topic).map(row => [row.id, row.topic]));
   const passages = rows.filter(row => row.topicEvidence).map(row => {
     const e = entries[row.id];
     return {id: row.id, substantive:words(row.text).some(w => !conversational.has(w)), transcript: phrase(row.text), label: phrase(e.label ?? ''), action: phrase(e.action ?? ''),
       vector: e.vector, labelVector: e.labelVector, actionVector: e.actionVector,
-      chapterVector: row.parent ? entries[row.parent]?.vector : undefined};
+      annotation: phrase(e.label ? '' : row.topic ?? annotations.get(row.parent ?? '') ?? ''),
+      chapterVector: !e.label && row.parent ? entries[row.parent]?.vector : undefined};
   });
 
   // A dot product of normalized vectors is cosine similarity.
@@ -60,13 +62,14 @@ export function createRanker(index: TopicIndex) {
       const literal = p.transcript.includes(subject);
       const named = p.label.includes(subject);
       const paraphrase = p.action.includes(subject);
+      const annotated = p.substantive && p.annotation.trim() === subject.trim();
       if (!terms.length && !literal) continue;
       if (!p.substantive && !literal && !named && !paraphrase) continue;
       // A match on only one word of a compound query can describe a different action or object.
       const coverage = Math.min(...termScores.map(s => Math.max(s[p.vector],
         p.labelVector === undefined ? 0 : s[p.labelVector], p.actionVector === undefined ? 0 : s[p.actionVector])));
       const corroborated = speech >= 0.45 && label >= 0.45;
-      if (!literal && !named && !paraphrase && (coverage < 0.27 || (direct < 0.53 && !corroborated))) continue;
+      if (!literal && !named && !paraphrase && !annotated && (coverage < 0.27 || (direct < 0.53 && !corroborated))) continue;
       // Require evidence from this speaker's words or generated descriptions. A shared chapter
       // label alone would give an unrelated acknowledgment the topic of the entire discussion.
       const context = p.chapterVector === undefined ? 0 : Math.max(0, similarities[p.chapterVector]);

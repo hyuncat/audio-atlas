@@ -23,12 +23,11 @@ const label = individual ? 'Search this meeting' : 'Search all meeting notes';
       <button type="button" data-query="Favorite animal">Favorite animal</button>
       <button type="button" data-query="Clips with laughter">Clips with laughter</button>
     </div>
-    {individual ? <input type="hidden" name="date" id="meeting-date" form="search-form" /> :
-      <label class="date-filter">Recording date <input type="date" name="date" id="meeting-date" form="search-form" /></label>}
-    <div class="applied"><div id="active-filters" aria-label="Applied filters"></div>
-      <button id="toggle-filters" type="button" aria-controls="filter-panel" aria-expanded="false">Filters</button></div>
+    {individual && <input type="hidden" name="date" id="meeting-date" form="search-form" />}
   </header>
-  <div class="workspace"><div class="recording-content">
+  <div class="workspace"><FilterPanel meetings>
+    {!individual && <label>Recording date<input type="date" name="date" id="meeting-date" form="search-form" /></label>}
+  </FilterPanel><div class="recording-content">
   {individual && <a id="all-notes" class="back-link" href={base + 'meeting/'}>← All Meeting Notes</a>}
   <div class="notes-heading"><h2 id="notes-title">{individual ? 'Meeting' : 'All Meeting Notes'}</h2><p id="notes-status" role="status">Opening meeting notes…</p></div>
   {individual && <section id="full-meeting" hidden aria-labelledby="notes-title">
@@ -42,7 +41,7 @@ const label = individual ? 'Search this meeting' : 'Search all meeting notes';
     <div id="summary-sections"></div>
     <details id="full-transcript"><summary>Full transcript</summary><ol id="transcript-entries" class="note-entries"></ol></details>
   </section>}
-  </div><FilterPanel meetings individual={individual} /></div>
+  </div></div>
   <footer><a href="https://groups.inf.ed.ac.uk/ami/corpus/">AMI Meeting Corpus</a><a href={base + 'AMI-LICENCE.txt'}>Transcript and audio license</a></footer>
   <noscript>Enable JavaScript to search meeting notes.</noscript>
 </main>

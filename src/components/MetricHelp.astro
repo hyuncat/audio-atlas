@@ -1,0 +1,63 @@
+---
+interface Props {
+  id: string;
+  labelId: string;
+}
+const {id, labelId} = Astro.props;
+---
+<div class="metric-help">
+  <button type="button" aria-expanded="false" aria-controls={id}
+    aria-labelledby={id + '-prefix ' + labelId} aria-describedby={id}>
+    <span class="sr-only" id={id + '-prefix'}>About</span>
+    <!-- Lucide CircleQuestionMark. License in public/LUCIDE-LICENCE.txt. -->
+    <svg class="lucide lucide-circle-question-mark" viewBox="0 0 24 24" width="16" height="16"
+      fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" />
+    </svg>
+  </button>
+  <div id={id} class="help-content" role="tooltip" hidden><slot /></div>
+</div>
+
+<script>
+  let active: HTMLElement | undefined;
+  let pinned = false;
+
+  function closeHelp() {
+    if (!active) return;
+    active.querySelector('button')!.setAttribute('aria-expanded', 'false');
+    active.querySelector<HTMLElement>('.help-content')!.hidden = true;
+    active = undefined;
+    pinned = false;
+  }
+
+  for (const help of document.querySelectorAll<HTMLElement>('.metric-help')) {
+    const button = help.querySelector('button')!;
+    const content = help.querySelector<HTMLElement>('.help-content')!;
+    function openHelp() {
+      if (active !== help) closeHelp();
+      active = help;
+      content.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      const bounds = help.getBoundingClientRect();
+      content.classList.toggle('above', window.innerHeight - bounds.bottom < content.offsetHeight && bounds.top >= content.offsetHeight);
+    }
+    button.addEventListener('pointerenter', event => {
+      if (event.pointerType !== 'touch') openHelp();
+    });
+    help.addEventListener('pointerleave', event => {
+      if (active === help && event.pointerType !== 'touch' && !pinned && !button.matches(':focus-visible')) closeHelp();
+    });
+    button.addEventListener('focus', openHelp);
+    button.addEventListener('click', () => {
+      if (active === help && pinned) closeHelp();
+      else { openHelp(); pinned = true; }
+    });
+  }
+  function dismissOutside(event: Event) {
+    if (active && event.target instanceof Node && !active.contains(event.target)) closeHelp();
+  }
+  document.addEventListener('pointerdown', dismissOutside);
+  document.addEventListener('focusin', dismissOutside);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeHelp(); });
+</script>

@@ -26,7 +26,7 @@ class SQLiteCatalog:
             migrations = [
                 "001_catalog.sql", "002_acoustics.sql", "003_nisqa.sql", "004_attune.sql",
                 "005_recordings.sql", "006_reports.sql", "007_summary_checkpoints.sql",
-                "008_retire_corpus.sql", "009_acoustic_units.sql",
+                "008_retire_corpus.sql", "009_acoustic_units.sql", "010_native_noise_mos.sql",
             ]
             if version > len(migrations):
                 raise ValueError(f"Unsupported catalog schema version {version}")
@@ -239,6 +239,25 @@ class SQLiteCatalog:
         return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
 
     @staticmethod
+    def noisy_cutoff(db):
+        # Read-only catalogs may still store the preset on the inverted scale.
+        native = db.execute("PRAGMA user_version").fetchone()[0] >= 10
+        field = "max_noisiness_mos" if native else "5.0 - 4.0 * min_noise_score"
+        row = db.execute(f"SELECT {field} FROM filter_presets WHERE name='noisy'").fetchone()
+        if not row or not 1 <= row[0] <= 5:
+            raise ValueError("Missing noisy filter preset")
+        return row[0]
+
+    @staticmethod
+    def saved_summary(db, dataset, recording, digest):
+        if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='recording_summaries'").fetchone():
+            return {}
+        row = db.execute("""SELECT s.summary FROM recording_summaries s
+            JOIN audio_revisions v ON v.id=s.revision_id JOIN recordings r ON r.id=v.recording_id
+            WHERE r.dataset=? AND r.native_key=? AND v.sha256=?""", (dataset, recording, digest)).fetchone()
+        return json.loads(row[0]) if row else {}
+
+    @staticmethod
     def acoustic_columns(db):
         """Read old catalogs without interpreting a semitone ratio as Hz."""
         if db.execute("PRAGMA user_version").fetchone()[0] >= 9:
@@ -267,7 +286,7 @@ class SQLiteCatalog:
                            s.start_frame, s.end_frame, v.sample_rate AS sample_rate_hz,
                            CAST(round(1000.0 * s.start_frame / v.sample_rate) AS INTEGER) AS start_ms,
                            CAST(round(1000.0 * s.end_frame / v.sample_rate) AS INTEGER) AS end_ms,
-                           m.noise_score, m.raw_noisiness_mos, m.unavailable_reason, m.version AS noise_version,
+                           m.raw_noisiness_mos AS noise_score, m.raw_noisiness_mos, m.unavailable_reason, m.version AS noise_version,
                            a.volume_dbfs, a.volume_range_db, a.pitch_hz, a.pitch_range_hz, a.snr_db, a.voiced_span_ms,
                            a.version AS acoustics_version,
                            md.transcript AS recording_transcript, {quality}
@@ -284,16 +303,16 @@ class SQLiteCatalog:
                         output.write((line + "\n").encode("utf-8"))
 
     @staticmethod
-    def search(path: Path, minimum: float | None, limit: int, dataset: str | None = None):
+    def search(path: Path, maximum: float | None, limit: int, dataset: str | None = None):
         with closing(SQLiteCatalog.open_readonly(path)) as db:
             db.execute("BEGIN")
-            if minimum is None:
-                minimum = db.execute("SELECT min_noise_score FROM filter_presets WHERE name='noisy'").fetchone()[0]
+            if maximum is None:
+                maximum = SQLiteCatalog.noisy_cutoff(db)
             counts = db.execute("""SELECT d.dataset, count(s.segment_id) FROM datasets d
-                LEFT JOIN searchable_noisiness s ON d.dataset=s.dataset AND s.noise_score >= ?
+                LEFT JOIN searchable_noisiness s ON d.dataset=s.dataset AND s.raw_noisiness_mos <= ?
                 WHERE (? IS NULL OR d.dataset=?) GROUP BY d.dataset ORDER BY d.dataset""",
-                                (minimum, dataset, dataset)).fetchall()
-            hits = db.execute("""SELECT dataset,native_key,start_ms,end_ms,noise_score,source_path
-                FROM searchable_noisiness WHERE noise_score >= ? AND (? IS NULL OR dataset=?)
-                ORDER BY noise_score DESC, segment_id LIMIT ?""", (minimum, dataset, dataset, limit)).fetchall()
-        return minimum, counts, hits
+                                (maximum, dataset, dataset)).fetchall()
+            hits = db.execute("""SELECT dataset,native_key,start_ms,end_ms,raw_noisiness_mos,source_path
+                FROM searchable_noisiness WHERE raw_noisiness_mos <= ? AND (? IS NULL OR dataset=?)
+                ORDER BY raw_noisiness_mos ASC, segment_id LIMIT ?""", (maximum, dataset, dataset, limit)).fetchall()
+        return maximum, counts, hits

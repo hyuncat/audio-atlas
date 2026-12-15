@@ -1,6 +1,7 @@
+import {alignedTranscript, type WordTracks} from './aligned-transcript';
 import {ClipCards, type Measurements, type AlignedMetrics} from './clip-card';
 import {CatalogText} from './catalog-text';
-import {clock, defaultMeetingQuery, initialQuery} from './search';
+import {clock, defaultMeetingQuery, initialQuery, laughterAnnotation} from './search';
 import {MeetingNoteFilters} from './meeting-note-filters';
 import {MeetingNotePlayer} from './meeting-note-player';
 import {staticLibrary, mediaUrl} from './library-assets';
@@ -12,6 +13,7 @@ export interface Entry {
   context?: string;
   origin?: string;
   topic?: string;
+  annotatedTopic?: string;
   metrics?: Measurements;
   aligned?: AlignedMetrics[];
   tier?: number;
@@ -20,6 +22,8 @@ export interface Entry {
   body: string;
 }
 export interface Meeting {
+  timedWords?: WordTracks;
+  speechIntervals?: [number, number][];
   id: string;
   recorded_date: string | null;
   start_time: string | null;
@@ -124,17 +128,20 @@ class MeetingNotesPage {
 
   private entry(note: Entry, meeting: Meeting, linkToMeeting = false) {
     const el = MeetingNotesPage.element;
+    const text = note.section === 'laughter' ? laughterAnnotation : note.body;
     if (note.start_ms !== null && note.end_ms !== null) {
-      const voices = note.section === 'overlap' ? note.body.split('\n').map(line => {
+      const transcript = meeting.timedWords && ['excerpt','clause','transcript','overlap','window'].includes(note.section)
+        ? alignedTranscript(meeting.timedWords, note.start_ms, note.end_ms) : undefined;
+      const voices = transcript?.voices.some(v => v.during) ? transcript.voices : note.section === 'overlap' ? note.body.split('\n').map(line => {
         const [speaker, ...rest] = line.split(' · ');
         return {speaker, during:rest.join(' · '), before:'', after:''};
       }) : undefined;
       return this.cards.row({
         start:note.start_ms, end:note.end_ms, datasetName:'AMI Meeting Corpus', recordingId:meeting.id,
         source:mediaUrl(this.base, meeting.media, true),
-        topic:note.topic, text:voices ? undefined : note.body, voices,
+        topic:note.topic ?? note.annotatedTopic, text:voices ? undefined : text, voices,
         terms:this.terms, meeting:linkToMeeting ? this.url(meeting.id, note.id) : undefined,
-        metrics:note.metrics ?? {}, aligned:note.aligned,
+        metrics:note.metrics ?? {}, aligned:note.aligned, speechIntervals:meeting.speechIntervals,
       });
     }
     const row = el('li');
@@ -147,7 +154,7 @@ class MeetingNotesPage {
     } else label.textContent = name;
     row.append(label);
     const body = el('span', '', 'note-body');
-    CatalogText.appendHighlighted(body, note.body, this.terms);
+    CatalogText.appendHighlighted(body, text, this.terms);
     row.append(body);
     return row;
   }

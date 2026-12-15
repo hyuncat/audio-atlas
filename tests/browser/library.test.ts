@@ -6,11 +6,12 @@ import {join} from 'node:path';
 import test from 'node:test';
 import initSqlJs from 'sql.js';
 import {recordings} from '../../src/data/catalog';
-import {fresh} from '../../src/lib/filter-plan';
+import {fresh, reference} from '../../src/lib/filter-plan';
 import {execute} from '../../src/lib/feature-search';
 import {parseLocal} from '../../src/lib/query-parser';
 import {LibrarySearch, pageSize, type LibraryQuery} from '../../src/lib/library-search';
 import {CatalogText} from '../../src/lib/catalog-text';
+import {NoiseQuery} from '../../src/lib/noise-query';
 import {createRanker} from '../../src/lib/topic-index';
 import {readDescriptions, readEmbeddings, loadEmbeddings} from '../../src/lib/embeddings';
 const demo = new (await initSqlJs()).Database(readFileSync('src/data/embeddings.sqlite'));
@@ -51,7 +52,7 @@ test('the website reads the active SQLite selection and applies one cutoff acros
     source.run('INSERT INTO audio_revisions VALUES (?,?,?,?,?,?)', [id,id,String(id).repeat(64),1000,20000,1]);
     source.run('INSERT INTO recording_metadata VALUES (?,?,?,?,?,NULL)',
       [id,path,subset,dataset === 'librispeech' ? 'The quiet room' : 'meeting words',null]);
-    // 0.75 is exactly on the cutoff. Also include a clean, unavailable, and inactive window per corpus.
+    // The legacy cutoff of 0.75 corresponds to NISQA MOS 2. Also include a clean, unavailable, and inactive window per corpus.
     for (const [offset, mos] of [2, 5, null, 1].entries()) {
       const segment = id * 10 + offset;
       source.run('INSERT INTO segments VALUES (?,?,?,?)', [segment,id,offset*1000,(offset+1)*1000]);
@@ -74,25 +75,24 @@ test('the website reads the active SQLite selection and applies one cutoff acros
   for (const name of ['volume_dbfs','volume_range_db','pitch_hz','pitch_range_hz','speaking_rate_wpm','voiced_span_ms','noisiness_mos'])
     assert.ok(fields.includes(name));
   const search = new LibrarySearch(db);
-  assert.equal(search.cutoff, 0.75);
-  const query: LibraryQuery = {text:'', dataset:'all', direction:'min', threshold:search.cutoff, page:0};
+  assert.equal(search.cutoff, 2);
+  const query: LibraryQuery = {text:'', dataset:'all', direction:'max', threshold:search.cutoff, page:0};
   const noisy = search.search(query);
   assert.equal(search.search({...query, plan:parseLocal('Quality ≥ 4')!}).counts.all, 0);
-  assert.deepEqual(noisy.counts, {all:2, ami:1, librispeech:1});
-  assert.deepEqual(noisy.clips.map(c => c.id), [10,20]);
+  assert.deepEqual(noisy.counts, {all:1, ami:1, librispeech:0});
+  assert.deepEqual(noisy.clips.map(c => c.id), [10]);
   for (const clip of noisy.clips) {
-    assert.equal(clip.score, 0.75);
+    assert.equal(clip.score, 2);
     assert.equal(clip.rawMos, 2);
     assert.match(clip.media, /^[a-f0-9]{64}\.(wav|flac)$/);
     assert.ok(media[clip.media].startsWith(roots[clip.dataset]));
   }
   const libri = search.search({...query, dataset:'librispeech'});
-  assert.equal(libri.clips[0].whole_recording, 0);
-  assert.deepEqual(libri.counts, noisy.counts);
-  assert.deepEqual(libri.clips.map(c => c.dataset), ['librispeech']);
-  const clean = search.search({...query, direction:'max', threshold:0.25});
-  assert.deepEqual(clean.clips.map(c => [c.id, c.start_ms, c.end_ms]), [[11,1000,2000],[21,1000,2000]]);
-  assert.deepEqual(search.search({...query, text:'ROOM'}).clips.map(c => c.dataset), ['librispeech']);
+  assert.deepEqual(libri.clips, []);
+  assert.equal(Object.hasOwn(media, '2'.repeat(64) + '.flac'), false);
+  const clean = search.search({...query, direction:'min', threshold:4});
+  assert.deepEqual(clean.clips.map(c => [c.id, c.start_ms, c.end_ms]), [[11,1000,2000]]);
+  assert.deepEqual(search.search({...query, text:'ROOM'}).clips.map(c => c.dataset), []);
   assert.equal(search.search({...query, text:'unknown'}).counts.all, 0);
   assert.equal(search.search({...query, text:'recording-2'}).counts.all, 0);
 
@@ -104,7 +104,7 @@ test('the website reads the active SQLite selection and applies one cutoff acros
   const last = search.search({...query, page:99});
   assert.equal(first.clips.length, pageSize);
   assert.equal(last.page, 1);
-  assert.deepEqual(last.clips.map(c => c.id), [10,20]);
+  assert.deepEqual(last.clips.map(c => c.id), [10]);
   // Upgrade a populated v1 catalog. Check missing, measured, and partial-transcript windows.
   source.run(readFileSync('processing/storage/002_acoustics.sql', 'utf8'));
   source.run('DELETE FROM active_windows WHERE segment_id BETWEEN 21 AND 23');
@@ -112,7 +112,7 @@ test('the website reads the active SQLite selection and applies one cutoff acros
   source.run('DELETE FROM segments WHERE id BETWEEN 21 AND 23');
   source.run('UPDATE audio_revisions SET frames=1000 WHERE id=2');
   for (const id of [10,20]) {
-    source.run("INSERT INTO clip_acoustics VALUES (?, 'pyin-8k-64ms-20ms-rms-v1', -30, 15, 210, 5, 10, 900)", [id]);
+    source.run("INSERT INTO clip_acoustics VALUES (?, 'pyin-8k-64ms-20ms-rms-v1', ?, 15, 210, 5, 10, 900)", [id, reference.level.high]);
   }
   source.run(readFileSync('processing/storage/003_nisqa.sql', 'utf8'));
   source.run(`UPDATE measurements SET raw_quality_mos=4, raw_discontinuity_mos=3.8,
@@ -124,8 +124,7 @@ test('the website reads the active SQLite selection and applies one cutoff acros
   t.after(() => web.close());
   const enriched = new LibrarySearch(web);
   const rated = (text:string) => enriched.search({...query, threshold:null, plan:parseLocal(text)!});
-  assert.deepEqual(rated('Loud speaking and high quality recording conditions').counts, noisy.counts);
-  assert.deepEqual(rated('Quality ≥ 4 and discontinuity above 3.5 and coloration < 3').counts, noisy.counts);
+  assert.deepEqual(rated('Quality ≥ 4 and discontinuity above 3.5 and coloration < 3').counts, {all:2, ami:1, librispeech:1});
   assert.equal(rated('Quality > 4').counts.all, 0);
   assert.equal(rated('Loudness MOS at most 3.5').counts.all, 2);
   assert.equal(rated('Noisiness MOS at most 2').counts.all, 2);
@@ -135,7 +134,8 @@ test('the website reads the active SQLite selection and applies one cutoff acros
     [4,3.8,2.1,3.5]);
   const utterance = enriched.search({...query, dataset:'librispeech'}).clips[0];
   assert.equal(utterance.whole_recording, 1);
-  assert.equal(utterance.voicedMs, 900);
+  assert.equal(utterance.wordCount, 3);
+  assert.equal(utterance.rate, 200);
   const pitch = {...fresh(), rules:[{field:'pitch', op:'gte', value:200}] as const};
   const measured = enriched.search({...query, plan:{...pitch, rules:[...pitch.rules]}});
   assert.deepEqual(measured.counts, {all:2, ami:1, librispeech:1});
@@ -143,6 +143,12 @@ test('the website reads the active SQLite selection and applies one cutoff acros
   assert.equal(enriched.search({...query, threshold:null}).counts.all, 4);
   assert.equal(enriched.search({...query, plan:{...fresh(), topic:'room'}}).counts.librispeech, 1);
 
+  for (const direction of ['low', 'high'] as const) {
+    const cutoff = reference.qualityMos[direction];
+    web.run('UPDATE segments SET quality_mos=? WHERE id=10', [cutoff]);
+    web.run('UPDATE segments SET quality_mos=? WHERE id=20', [cutoff + (direction === 'low' ? .01 : -.01)]);
+    assert.deepEqual(rated('Loud speaking and ' + direction + ' quality recording conditions').clips.map(c => c.id), [10]);
+  }
 });
 
 test('shared noisiness phrases select the numeric presets', () => {
@@ -150,6 +156,11 @@ test('shared noisiness phrases select the numeric presets', () => {
   assert.equal(LibrarySearch.noisePreset('Low background noise'), 'clean');
   assert.equal(LibrarySearch.noisePreset('All clips'), 'all');
   assert.equal(LibrarySearch.noisePreset('white noise'), undefined);
+  assert.deepEqual(NoiseQuery.noiseRequest('Noisy clips', 3), {text:'', threshold:3, direction:'max'});
+  assert.deepEqual(NoiseQuery.noiseRequest('Clean clips', 3), {text:'', threshold:3, direction:'min'});
+  assert.throws(() => NoiseQuery.noiseRequest('Subjective noise score at most 0.4', 3), /1 and 5/);
+  assert.deepEqual(NoiseQuery.saved(new URLSearchParams('noise=1')), {threshold:1, direction:'max'});
+  assert.deepEqual(NoiseQuery.saved(new URLSearchParams('noiseMos=1')), {threshold:1, direction:'min'});
 });
 
 test('annotated passages combine with window scores on matching audio and respect active bounds', async () => {
@@ -169,7 +180,7 @@ test('annotated passages combine with window scores on matching audio and respec
     assert.equal(new LibrarySearch(db).search(query).counts.all, 0);
     add(mid, hit.end, 1, recording.sourceHash);
     const search = new LibrarySearch(db);
-    const expected = (hit.end-mid)/(hit.end-hit.start);
+    const expected = (5*(mid-hit.start) + (hit.end-mid))/(hit.end-hit.start);
     const result = search.search({...query, threshold:expected});
     assert.equal(result.clips.length, 1);
     assert.deepEqual([result.clips[0].start_ms,result.clips[0].end_ms,result.clips[0].score], [hit.start,hit.end,expected]);
@@ -192,6 +203,8 @@ test('annotated passages combine with window scores on matching audio and respec
 });
 
 test('global duration and compound noise queries keep their units and conditions', () => {
+  assert.deepEqual(parseLocal('continuity above 3 and natural tone below 4 and volume comfort = 2')?.rules,
+    [{field:'discontinuityMos',op:'gt',value:3},{field:'colorationMos',op:'lt',value:4},{field:'loudnessMos',op:'eq',value:2}]);
   assert.deepEqual(parseLocal('Clips with quality at least 3.5 and predicted loudness below 2')?.rules,
     [{field:'qualityMos',op:'gte',value:3.5},{field:'loudnessMos',op:'lt',value:2}]);
   assert.deepEqual(parseLocal('MOS > 3 about quality')?.topic, 'quality');
@@ -199,11 +212,11 @@ test('global duration and compound noise queries keep their units and conditions
   assert.throws(() => parseLocal('quality >= 6'), /from 1 to 5/);
   assert.throws(() => parseLocal('human noisiness MOS < 3'), /Only model predictions/);
   assert.deepEqual(parseLocal('clips over 5 seconds')?.rules, [{field:'duration',op:'gt',value:5}]);
-  assert.deepEqual(LibrarySearch.noiseRequest('noisiness at most 0.35 and laughter', 0.5),
-    {text:'laughter',threshold:0.35,direction:'max'});
-  assert.deepEqual(LibrarySearch.noiseRequest('laughter with low background noise', 0.5),
-    {text:'laughter',threshold:0.5,direction:'max'});
-  assert.equal(LibrarySearch.noiseRequest('discussing background noise', 0.5), undefined);
+  assert.deepEqual(LibrarySearch.noiseRequest('noisiness at most 3.6 and laughter', 3),
+    {text:'laughter',threshold:3.6,direction:'max'});
+  assert.deepEqual(LibrarySearch.noiseRequest('laughter with low background noise', 3),
+    {text:'laughter',threshold:3,direction:'min'});
+  assert.equal(LibrarySearch.noiseRequest('discussing background noise', 3), undefined);
 });
 
 test('LibriSpeech renders the parsed topic in readable utterance text', () => {

@@ -1,0 +1,71 @@
+<div class="sliced-waves" aria-hidden="true">
+  <svg class="haze" width="100%" height="100%" focusable="false">
+    <defs>
+      <linearGradient id="wave-plum" x2="0" y2="1">
+        <stop stop-color="var(--purple)" />
+        <stop offset=".5" stop-color="var(--magenta)" />
+        <stop offset="1" stop-color="var(--pink)" stop-opacity=".32" />
+      </linearGradient>
+      <linearGradient id="wave-peach" x2="0" y2="1">
+        <stop stop-color="var(--pink)" stop-opacity=".45" />
+        <stop offset=".55" stop-color="var(--coral)" />
+        <stop offset="1" stop-color="var(--orange)" />
+      </linearGradient>
+
+      <pattern id="wave-near" patternUnits="userSpaceOnUse" width="800" height="400">
+        <path fill="url(#wave-plum)" d="M0 128 C150 24 240 38 400 146 S650 232 800 128
+          V232 C650 320 548 332 400 250 S150 144 0 232 Z" />
+      </pattern>
+      <pattern id="wave-far" patternUnits="userSpaceOnUse" width="800" height="400">
+        <path fill="url(#wave-peach)" d="M0 202 C150 278 240 250 400 164 S650 126 800 202
+          V278 C650 196 545 162 400 236 S150 360 0 278 Z" />
+      </pattern>
+      <symbol id="wave-ribbons" viewBox="0 0 1200 400" preserveAspectRatio="none">
+        <rect class="far" width="2000" height="400" fill="url(#wave-far)" />
+        <rect class="near" width="2000" height="400" fill="url(#wave-near)" />
+      </symbol>
+
+      <!-- Keep the slices a fixed pitch as the ribbons stretch with the viewport. -->
+      <pattern id="wave-bars" patternUnits="userSpaceOnUse" width="19" height="1">
+        <rect width="5.7" height="1" fill="white" />
+      </pattern>
+      <mask id="wave-slices" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+        <rect width="100%" height="100%" fill="url(#wave-bars)" />
+      </mask>
+    </defs>
+    <use href="#wave-ribbons" width="100%" height="100%" />
+  </svg>
+  <svg class="slices" width="100%" height="100%" focusable="false">
+    <use href="#wave-ribbons" width="100%" height="100%" mask="url(#wave-slices)" />
+  </svg>
+</div>
+
+<style>
+  .sliced-waves {
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  svg {
+    display: block;
+    grid-area: 1 / 1;
+    width: 100%;
+    height: clamp(15rem, 54vh, 38rem);
+  }
+  .haze { opacity: .08; filter: blur(20px); }
+  .slices { opacity: .72; filter: blur(.65px); }
+  :global(:root[data-theme="dark"]) .haze { opacity: .05; }
+  :global(:root[data-theme="dark"]) .slices { opacity: .4; }
+  @media (prefers-reduced-motion: no-preference) {
+    .near { animation: wave-drift 38s linear infinite; }
+    .far { animation: wave-drift 52s linear infinite reverse; }
+    @keyframes wave-drift { to { transform: translateX(-800px); } }
+  }
+  @media print, (forced-colors: active) {
+    .sliced-waves { display: none; }
+  }
+</style>

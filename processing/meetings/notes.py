@@ -13,7 +13,8 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from processing.meetings import annotation_archive
-from processing.meetings.alignment import SpeakerTimeline
+from processing.meetings.alignment import SpeakerTimeline, count_words, word_midpoints
+from processing.meetings.mix import MixProsody
 from processing.meetings.passages import AmiPassages, NITE, SCHEMA as PASSAGE_SCHEMA, passage_features
 from processing.meetings.search import MeetingSearch, NoiseWindows
 from processing.storage.catalog import SQLiteCatalog
@@ -132,8 +133,59 @@ class MeetingClips:
         self.db, self.source, self.meeting = db, source, meeting
 
     @cached_property
+    def metadata(self):
+        meeting = dict(self.meeting)
+        summary = SQLiteCatalog.saved_summary(self.source, "ami", meeting["id"], meeting["media"].removesuffix(".wav"))
+        if summary.get("speech_intervals_ms") is not None:
+            meeting["speechIntervals"] = summary["speech_intervals_ms"]
+        if self.word_tracks:
+            meeting["timedWords"] = self.word_tracks
+        return meeting
+
+    @cached_property
     def noise(self):
         return NoiseWindows(self.source, self.meeting)
+
+    @cached_property
+    def word_tracks(self):
+        row = self.db.execute("SELECT tracks FROM meeting_words WHERE meeting=?", (self.meeting["id"],)).fetchone()
+        return json.loads(row[0]) if row else {}
+
+    @cached_property
+    def word_times(self):
+        tracks = self.word_tracks
+        if not tracks:
+            return {}
+        return {"":word_midpoints(tracks), **{s:word_midpoints({s:words}) for s, words in tracks.items()}}
+
+    @cached_property
+    def mix(self):
+        if self.source.execute("SELECT 1 FROM sqlite_schema WHERE name='recording_summaries'").fetchone():
+            row = self.source.execute("""SELECT rs.meeting_report FROM recording_summaries rs
+                JOIN audio_revisions v ON v.id=rs.revision_id JOIN recordings r ON r.id=v.recording_id
+                WHERE r.dataset='ami' AND r.native_key=? AND v.sha256=?""",
+                (self.meeting["id"], self.meeting["media"].removesuffix(".wav"))).fetchone()
+            if row and row[0]:
+                return MixProsody(json.loads(gzip.decompress(row[0])))
+        return MixProsody({})
+
+    def add_mix(self, metrics, start, end):
+        missing = {k: v for k, v in self.mix.between(start, end).items() if metrics.get(k) is None}
+        if missing:
+            metrics.update(missing, mixFields=list(missing))
+
+    @cached_property
+    def annotated_topics(self):
+        return {r["id"]: r for r in self.db.execute(
+            """SELECT id, start_ms, end_ms, body FROM units WHERE meeting=? AND section='conversation'
+               AND body NOT IN ('', 'Conversation') ORDER BY end_ms-start_ms, id""", (self.meeting["id"],))}
+
+    def annotation(self, row):
+        linked = self.annotated_topics.get(row.get("parent") or row["id"])
+        if linked:
+            return linked["body"]
+        return next((t["body"] for t in self.annotated_topics.values()
+                     if t["start_ms"] <= row["start_ms"] and row["end_ms"] <= t["end_ms"]), None)
 
     @cached_property
     def by_turn(self):
@@ -156,6 +208,8 @@ class MeetingClips:
         start, end = row["start_ms"], row["end_ms"]
         if start is None:
             return public
+        if annotation := self.annotation(row):
+            public["annotatedTopic"] = annotation
         metrics = self.measurements(row)
         if row["section"] == "transcript":
             units = self.by_turn[row["id"]]
@@ -170,13 +224,19 @@ class MeetingClips:
                     public.setdefault("aligned", []).append(self.evidence(u))
         if row.get("evidence"):
             public["aligned"] = [self.evidence(row["evidence"])]
+        self.add_mix(metrics, start, end)
+        times = self.word_times.get(row.get("speaker") or "")
+        if times is not None and metrics.get("rate") is None and end > start:
+            words = count_words(times, start, end)
+            metrics.update(wordCount=words, rateTimeMs=end - start, rate=round(60000 * words / (end - start), 2))
         metrics.update(self.noise.measurements(start, end))
         public["metrics"] = metrics
         return public
 
-    @classmethod
-    def evidence(cls, row):
-        return {"start":row["start_ms"], "end":row["end_ms"], "metrics":cls.measurements(row)}
+    def evidence(self, row):
+        metrics = self.measurements(row)
+        self.add_mix(metrics, row["start_ms"], row["end_ms"])
+        return {"start":row["start_ms"], "end":row["end_ms"], "metrics":metrics}
 
 
 class MeetingNotes:
@@ -210,7 +270,7 @@ class MeetingNotes:
             (DATA / name).stat().st_mtime_ns
             for name in ("measured-meeting.json", "features.json", "laughter.json", "audio_metadata.sqlite")
         ]
-        signature = json.dumps([8, archive_version, recordings, bundled, generation])
+        signature = json.dumps([10, archive_version, recordings, bundled, generation])
         db.executescript(SCHEMA + PASSAGE_SCHEMA)
         with db:
             db.execute("BEGIN IMMEDIATE")
@@ -226,11 +286,7 @@ class MeetingNotes:
     @staticmethod
     def search(db, source, key, query, date, plan, noise, direction):
         has_preset = source.execute("SELECT 1 FROM sqlite_schema WHERE name='filter_presets'").fetchone()
-        cutoff = (
-            source.execute("SELECT min_noise_score FROM filter_presets WHERE name='noisy'").fetchone()[0]
-            if has_preset
-            else 0.5
-        )
+        cutoff = SQLiteCatalog.noisy_cutoff(source) if has_preset else 3.0
         search = MeetingSearch(plan, query, cutoff if noise == "preset" else noise, direction)
         active = bool(search.topic or search.filtered)
         meetings = db.execute(
@@ -253,7 +309,7 @@ class MeetingNotes:
                     count = db.execute(
                         "SELECT COUNT(*) FROM notes WHERE meeting=?", (meeting["id"],)
                     ).fetchone()[0]
-                    groups.append({**dict(meeting), "count": count, "excerpts": [clips.card(dict(first))]})
+                    groups.append({**clips.metadata, "count": count, "excerpts": [clips.card(dict(first))]})
                 continue
             notes = [
                 dict(r)
@@ -267,7 +323,7 @@ class MeetingNotes:
             hits = search.hits(db, source, meeting, notes, clips.noise) if active else []
             if key:
                 return {
-                    "meeting": dict(meeting),
+                    "meeting": clips.metadata,
                     "entries": [clips.card(n) for n in notes],
                     "matches": [h["id"] for h in (hits if active else notes)],
                     "hits": [clips.card(h) for h in hits],
@@ -279,7 +335,7 @@ class MeetingNotes:
                     timed = next((n for n in hits if n["start_ms"] is not None), None)
                     if timed:
                         previews[-1] = timed
-                groups.append({**dict(meeting), "count": len(hits), "excerpts": [clips.card(h) for h in previews]})
+                groups.append({**clips.metadata, "count": len(hits), "excerpts": [clips.card(h) for h in previews]})
         return {"meeting": None} if key else {"meetings": groups, "cutoff": cutoff}
 
     def read(self, key, query, date=None, plan=None, noise=None, direction="min"):

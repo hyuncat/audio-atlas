@@ -1,9 +1,14 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
-import {Image} from 'astro:assets';
+import {getImage} from 'astro:assets';
 import portrait from '../assets/portrait.jpg';
+import asciiPortrait from '../assets/portrait-ascii.txt?raw';
 import {sources} from '../data/sources';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const photo = await getImage({src: portrait, width: 960, format: 'webp'});
+const art = asciiPortrait.trimEnd();
+const rows = art.split('\n');
+const columns = Math.max(...rows.map(row => row.length));
 ---
 <SiteLayout active="contact" title="Contact Me" description="Contact Sarah Hong about David Search.">
   <main class="contact">
@@ -16,7 +21,21 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
         <a href="https://hyuncat.com">website</a>
       </address>
     </header>
-    <Image src={portrait} alt="Sarah Hong in front of pink blossoms" width={960} loading="eager" />
+    <div class="portrait">
+      <input class="portrait-control" type="checkbox" autocomplete="off" aria-label="Show original photo of Sarah Hong in front of pink blossoms" />
+      <div class="portrait-frame" aria-hidden="true">
+        <div class="ascii" style={{
+          '--source-ratio': portrait.width / portrait.height,
+          '--cell-width': `${100 / columns}cqi`,
+          '--cell-height': `${100 * portrait.height / portrait.width / rows.length}cqi`,
+          '--portrait-image': `url("${photo.src}")`,
+        }}>
+          <pre>{art}</pre>
+          <img class="photo" src={photo.src} width={photo.attributes.width} height={photo.attributes.height} alt="" />
+          <canvas width={photo.attributes.width} height={photo.attributes.height} data-columns={columns} data-rows={rows.length}></canvas>
+        </div>
+      </div>
+    </div>
     <p>
       Hi I'm Sarah! I recently graduated from Columbia, where I studied CS and math.
       I built this site using what I learned from <a href={sources.attune}>Attune</a>,
@@ -27,27 +46,87 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
   </main>
 </SiteLayout>
 
+<script>
+  import {initPortraitReveal} from '../lib/portrait-reveal';
+  initPortraitReveal(document.querySelector<HTMLElement>('.portrait')!);
+</script>
+
 <style>
   .contact {
-    max-width: 61rem;
+    max-width: 57.5rem;
     display: grid;
     grid-template-columns: 1.65fr 1fr;
-    gap: 1.8rem clamp(2.25rem, 6vw, 5rem);
-    padding: clamp(3.5rem, 12vh, 8rem) 0;
+    gap: 1.8rem clamp(1rem, 2vw, 1.5rem);
+    padding-block: clamp(3.5rem, 12vh, 8rem);
   }
   header { align-self: end; }
   h1 { text-align: left; font-size: clamp(3.1rem, 6.5vw, 4.9rem); margin-bottom: 1.15rem; }
   address { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; font-size: .95rem; font-style: normal; }
   strong { font-size: 1.14rem; font-weight: 600; }
-  img { grid-area: 1 / 2 / 3; align-self: center; width: 100%; height: auto; aspect-ratio: 5/6; object-fit: cover; border-radius: .85rem; }
+  .portrait { grid-area: 1 / 2 / 3; align-self: center; position: relative; }
+  .portrait-control {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+  }
+  .portrait-control:focus-visible + .portrait-frame { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .portrait-frame {
+    position: relative;
+    aspect-ratio: 5/6;
+    overflow: hidden;
+    border-radius: .85rem;
+    background: var(--panel);
+    container-type: size;
+  }
+  /* Size both layers to the original photo, then crop them together. */
+  .ascii {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    width: max(100cqw, calc(100cqh * var(--source-ratio)));
+    aspect-ratio: var(--source-ratio);
+    container-type: inline-size;
+  }
+  .ascii pre {
+    --ink-wash: #45223b68;
+    margin: 0;
+    height: 100%;
+    font: 600 calc(var(--cell-width) / .6) / var(--cell-height) var(--mono);
+    letter-spacing: calc(var(--cell-width) - 1ch);
+    color: transparent;
+    background-image: linear-gradient(var(--ink-wash), var(--ink-wash)), var(--portrait-image);
+    background-size: 100% 100%;
+    background-clip: text;
+  }
+  :global(:root[data-theme="dark"]) .ascii pre { --ink-wash: #f1dae0b0; }
+  .photo, .ascii canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .photo, .ascii canvas { visibility: hidden; }
+  .portrait-control:checked + .portrait-frame .photo { visibility: visible; }
+  .portrait[data-developing] .portrait-frame .photo { visibility: hidden; }
+  .portrait[data-developing] canvas { visibility: visible; }
+  @media (forced-colors: active) {
+    .ascii pre { background: none; color: CanvasText; }
+  }
   p { font-size: 1.1rem; line-height: 1.75; }
-  a { color: var(--purple); text-decoration-color: var(--pink); }
-  a:hover { color: var(--magenta); text-decoration-color: var(--orange); text-decoration-thickness: 2px; }
+  a { color: var(--accent); text-decoration-color: var(--pink); }
+  a:hover { color: var(--accent-hover); text-decoration-color: var(--orange); text-decoration-thickness: 2px; }
   @media (max-width: 740px) {
-    .contact { max-width: 32rem; grid-template-columns: 1fr; padding: 2.5rem 0; gap: 1.5rem; }
+    .contact { max-width: 32rem; grid-template-columns: 1fr; padding-block: 2.5rem; gap: 1rem; }
     h1 { font-size: 4rem; margin-bottom: .85rem; }
     address { font-size: .875rem; gap: .5rem .85rem; }
-    img { grid-area: auto; aspect-ratio: 5/4; }
+    .portrait { grid-area: auto; }
+    .portrait-frame { aspect-ratio: 5/4; }
     p { font-size: 1rem; line-height: 1.65; }
   }
   @media (max-width: 540px) {

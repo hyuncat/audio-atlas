@@ -135,7 +135,11 @@ class DatasetPipeline:
                 raise ValueError(f"Duplicate {dataset.key} recording key: {source.key}")
             seen.add(source.key)
             recording = RecordingInput.inspect(source)
-            remaining = round((budget - selection.stats.seconds) * recording.samplerate)
+            available = (budget - selection.stats.seconds) * recording.samplerate
+            if dataset.key == "librispeech" and recording.frames > available:
+                # The transcript covers the entire utterance. Stop before a partial one.
+                break
+            remaining = round(available)
             frames = min(recording.frames, remaining)
             if frames == 0:
                 break
@@ -143,7 +147,7 @@ class DatasetPipeline:
             selection.stats.seconds += Fraction(frames, recording.samplerate)
             if frames == remaining:
                 break
-        if not selected:
+        if not selected and not (dataset.key == "librispeech" and seen):
             raise ValueError(f"No {dataset.key} recordings found in {dataset.root}")
 
         # Hash only recordings inside the budget. Retain source order for catalog IDs.

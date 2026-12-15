@@ -5,6 +5,8 @@ import {recordings, type Recording} from '../data/catalog';
 import {execute} from './feature-search';
 import {fits, fresh, isMos, predictions, validatePlan, type Metric, type MosMetric, type Plan} from './filter-plan';
 import type {PassageHit} from './search';
+import type {Measurements} from './clip-card';
+import {alignedTranscript, type WordTracks} from './aligned-transcript';
 
 export const datasets = {ami:'AMI', librispeech:'LibriSpeech'} as const;
 export type Dataset = keyof typeof datasets;
@@ -24,8 +26,12 @@ export interface LibraryClip extends Partial<Record<Metric, number | null>> {
   end_ms: number;
   score: number | null;
   transcript: string | null;
+  topic?: string | null;
   whole_recording?: number;
-  voicedMs?: number | null;
+  speechIntervals?: [number, number][];
+  alignedTranscript?: ReturnType<typeof alignedTranscript>;
+  wordCount?: number;
+  rateTimeMs?: number | null;
   media: string;
   hit?: PassageHit;
 }
@@ -44,9 +50,9 @@ export interface Coverage {
 
 // Map the database's unit-bearing column names to the existing search and card fields.
 const clipFields: Record<string, string> = {
-  source_id:'recording', noise_score:'score', volume_dbfs:'level', volume_range_db:'levelRange',
+  source_id:'recording', volume_dbfs:'level', volume_range_db:'levelRange',
   pitch_hz:'pitch', pitch_range_hz:'pitchRange', snr_db:'snr', speaking_rate_wpm:'rate',
-  noisiness_mos:'rawMos', voiced_span_ms:'voicedMs', quality_mos:'qualityMos',
+  noisiness_mos:'rawMos', word_count:'wordCount', quality_mos:'qualityMos',
   discontinuity_mos:'discontinuityMos', coloration_mos:'colorationMos', loudness_mos:'loudnessMos',
 };
 const columns: Record<Exclude<Metric,MosMetric>,string> = {
@@ -55,7 +61,7 @@ const columns: Record<Exclude<Metric,MosMetric>,string> = {
   rate:'rate', gap:'NULL',
 };
 const comparisons = {eq:'=', lt:'<', lte:'<=', gt:'>', gte:'>='};
-const windowFields = ['score', ...Object.keys(predictions)] as ('score' | keyof typeof predictions)[];
+const windowFields = Object.keys(predictions) as (keyof typeof predictions)[];
 
 class AnnotatedRecording {
   readonly media: string;
@@ -84,8 +90,9 @@ class AnnotatedRecording {
       }
       if (covered !== hit.end - hit.start || !covered) continue;
       const clip: LibraryClip = {id:0, dataset:this.recording.dataset.id as Dataset, recording:this.recording.id,
-        start_ms:hit.start, end_ms:hit.end, score:null, transcript:null, media:this.media, hit};
+        start_ms:hit.start, end_ms:hit.end, score:null, transcript:null, topic:hit.topic, media:this.media, hit};
       for (const [field, sum] of sums) clip[field] = sum / covered;
+      clip.score = clip.rawMos ?? null;
       if (ratings.every(rule => {
         const value = clip[rule.field];
         return value != null && fits(value, rule);
@@ -99,14 +106,35 @@ export class LibrarySearch {
   private readonly annotated: AnnotatedRecording[] = [];
   private readonly available: Set<string>;
   private readonly clips: string;
+  private readonly speech = new Map<string, [number, number][]>();
+  private readonly wordTracks = new Map<string, WordTracks>();
+  private readonly hasMix: boolean;
 
   constructor(private readonly db: Database) {
+    this.hasMix = !!db.exec("SELECT 1 FROM sqlite_schema WHERE name='ami_mix'").length;
+    if (db.exec("SELECT 1 FROM pragma_table_info('recordings') WHERE name='speech_intervals_ms'").length) {
+      const timing = db.exec('SELECT media, speech_intervals_ms FROM recordings WHERE speech_intervals_ms IS NOT NULL');
+      for (const [media, intervals] of timing[0]?.values ?? []) this.speech.set(String(media), JSON.parse(String(intervals)));
+    }
+    if (db.exec("SELECT 1 FROM pragma_table_info('recordings') WHERE name='timed_words'").length) {
+      const words = db.exec('SELECT media, timed_words FROM recordings WHERE timed_words IS NOT NULL');
+      for (const [media, tracks] of words[0]?.values ?? []) this.wordTracks.set(String(media), JSON.parse(String(tracks)));
+    }
     const names = db.exec('PRAGMA table_info(clips)')[0].values.map(row => String(row[1]));
     const aliases = Object.entries(clipFields).filter(([name]) => names.includes(name));
+    if (!names.includes('topic') && db.exec("SELECT 1 FROM sqlite_schema WHERE name='topic_descriptions'").length) {
+      const id = names.includes('source_id') ? 'source_id' : 'recording';
+      aliases.push([`(SELECT d.label FROM topic_descriptions d WHERE clips.dataset='librispeech'
+        AND d.dataset=clips.dataset AND d.passage_id=clips.${id})`, 'topic']);
+    }
+    // Early snapshots stored only the inverted score. Prefer the original MOS whenever available.
+    const legacyScore = names.includes('noise_score') ? 'noise_score' : 'score';
+    const mos = names.includes('noisiness_mos') ? 'noisiness_mos' : names.includes('rawMos') ? 'rawMos' : '5 - 4 * ' + legacyScore;
+    if (!names.includes('rawMos') && !names.includes('noisiness_mos')) aliases.push([mos, 'rawMos']);
+    aliases.push([mos, 'score']);
     this.available = new Set([...names, ...aliases.map(([, field]) => field)]);
-    this.clips = aliases.length
-      ? '(SELECT *, ' + aliases.map(([name, field]) => name + ' AS ' + field).join(', ') + ' FROM clips)'
-      : 'clips';
+    const complete = names.includes('whole_recording') ? " WHERE dataset != 'librispeech' OR whole_recording=1" : '';
+    this.clips = '(SELECT ' + aliases.map(([name, field]) => name + ' AS ' + field).join(', ') + ', clips.* FROM clips' + complete + ')';
     for (const recording of recordings) {
       const rows = this.rows('SELECT * FROM ' + this.clips + ' WHERE dataset=? AND recording=? AND media=? ORDER BY start_ms',
         [recording.dataset.id, recording.id, recording.sourceHash + '.wav']);
@@ -132,8 +160,22 @@ export class LibrarySearch {
     return {annotated:this.annotated.length > 0, acousticDatasets:datasetsWith('level'), qualityDatasets:datasetsWith('qualityMos')};
   }
 
+  private fillMix(metrics: Measurements, media: string, start: number, end: number) {
+    const fields = ['level', 'levelRange', 'pitch', 'pitchRange'] as const;
+    const row = this.db.exec('SELECT level,levelRange,pitch,pitchRange FROM ami_mix WHERE media=? AND start_ms=? AND end_ms=?',
+      [media, start, end])[0]?.values[0];
+    if (!row) return;
+    for (const [i, field] of fields.entries()) {
+      if (metrics[field] != null || row[i] == null) continue;
+      metrics[field] = Number(row[i]);
+      (metrics.mixFields ??= []).push(field);
+    }
+  }
+
   get cutoff(): number {
-    return Number(this.db.exec('SELECT noisy_cutoff FROM settings')[0].values[0][0]);
+    const settings = this.db.exec('SELECT * FROM settings')[0];
+    const value = Number(settings.values[0][0]);
+    return settings.columns[0] === 'noisy_max_mos' ? value : 5 - 4 * value;
   }
 
   search(query: LibraryQuery, topicScores?: ReadonlyMap<string, number>): SearchResult {
@@ -142,8 +184,9 @@ export class LibrarySearch {
     const params: (string|number)[] = Object.keys(datasets);
     const where = [`dataset IN (${params.map(() => '?').join(',')})`];
     const keywords = CatalogText.terms(query.text);
+    const text = this.available.has('topic') ? "coalesce(transcript,'') || ' ' || coalesce(topic,'')" : "coalesce(transcript,'')";
     for (const token of [...keywords, ...CatalogText.terms(plan?.topic ?? '')]) {
-      where.push("instr(lower(coalesce(transcript,'')), ?) > 0");
+      where.push('instr(lower(' + text + '), ?) > 0');
       params.push(token);
     }
     if (plan && (plan.scope !== 'excerpt' || plan.speaker)) where.push('0');
@@ -195,8 +238,30 @@ export class LibrarySearch {
     const ids = this.db.exec(candidates + 'SELECT id FROM matches WHERE ' + selection +
       ' ORDER BY ' + order + ' LIMIT ? OFFSET ?', [...params, pageSize, page*pageSize])[0]?.values.map(r => Number(r[0])) ?? [];
     const raw = this.rows('SELECT * FROM ' + this.clips + ' WHERE id IN (SELECT value FROM json_each(?))', [JSON.stringify(ids)]);
+    // Earlier snapshots did not store the transcript word count.
+    for (const clip of raw) {
+      if (clip.wordCount != null || clip.dataset !== 'librispeech' || clip.whole_recording !== 1 || !clip.transcript) continue;
+      clip.wordCount = clip.transcript.match(/\S+/g)?.length;
+    }
     const byId = new Map(raw.map(clip => [clip.id, clip]));
     const clips = ids.map(id => id < 0 ? passages[-id-1] : byId.get(id)!);
+    for (const clip of clips) {
+      clip.speechIntervals = this.speech.get(clip.media);
+      if (clip.hit && this.hasMix) {
+        this.fillMix(clip.hit.measurements ??= {}, clip.media, clip.start_ms, clip.end_ms);
+        for (const part of clip.hit.aligned ?? []) this.fillMix(part.metrics, clip.media, part.start, part.end);
+      }
+      const tracks = this.wordTracks.get(clip.media);
+      if (tracks && !['conversation', 'meeting'].includes(plan?.scope ?? '') && !clip.whole_recording) {
+        clip.alignedTranscript = alignedTranscript(tracks, clip.start_ms, clip.end_ms);
+      }
+      if (clip.hit && clip.alignedTranscript && clip.hit.measurements?.rate == null) {
+        const words = clip.alignedTranscript.wordCount;
+        const span = clip.end_ms - clip.start_ms;
+        clip.hit.measurements = {...clip.hit.measurements, wordCount:words, rateTimeMs:span,
+          rate:Number((60000 * words / span).toFixed(2))};
+      }
+    }
     return {clips, counts, page};
   }
 

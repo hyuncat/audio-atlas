@@ -56,7 +56,7 @@ class StaticLibrary:
             recordings = self.catalog.populate(source, web, publishing=True)
             if not recordings:
                 raise ValueError("No active recordings to export. Run python process_dataset.py first.")
-            cutoff = web.execute("SELECT noisy_cutoff FROM settings").fetchone()[0]
+            cutoff = web.execute("SELECT noisy_max_mos FROM settings").fetchone()[0]
             meetings = MeetingExporter(source, annotation_archive(self.catalog.paths["ami"]))
             meetings.write(assets / "meetings.json", recordings, cutoff)
             with closing(sqlite3.connect(assets / "embeddings.sqlite")) as target:

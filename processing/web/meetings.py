@@ -25,7 +25,7 @@ class MeetingExporter:
             db.executemany("INSERT OR IGNORE INTO meetings VALUES (?,NULL,NULL,?,?,0)", selected)
             rows = db.execute("""SELECT * FROM meetings ORDER BY recorded_date IS NULL,
                                recorded_date DESC, start_time IS NULL, start_time DESC, id""")
-            data = {"cutoff": cutoff, "generic": sorted(DiscussionSearch.generic),
+            data = {"noisyMaxMos": cutoff, "generic": sorted(DiscussionSearch.generic),
                     "meetings": [self.meeting(db, row) for row in rows]}
             path.write_text(json.dumps(data, allow_nan=False, ensure_ascii=False, separators=(",", ":")))
 
@@ -42,5 +42,5 @@ class MeetingExporter:
                 card.update({k: row[k] for k in ("parent", "action", "whole_id") if row[k]})
                 units.append(card)
         units.extend(clips.card(row) for row in MeetingSearch.catalog_windows(self.source, meeting))
-        return {"meeting": dict(meeting), "entries": [clips.card(dict(row)) for row in notes],
+        return {"meeting": clips.metadata, "entries": [clips.card(dict(row)) for row in notes],
                 "units": units, "links": [tuple(row) for row in links]}

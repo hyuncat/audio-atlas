@@ -37,12 +37,13 @@ export function readEmbeddings(db: Database): TopicIndex {
     if (a !== null && action) { entry.action = String(action); entry.actionVector = position(a); }
     entries[dataset === 'demo' || dataset === 'ami' ? String(id) : dataset + '/' + id] = entry;
   }
-  return loaded = {vectors, entries, stopWords:JSON.parse(String(meta[1]))};
+  return {vectors, entries, stopWords:JSON.parse(String(meta[1]))};
 }
 
-let loaded: TopicIndex | undefined;
 let pending: Promise<TopicIndex> | undefined;
-export const topicLabel = (id:string) => loaded?.entries[id]?.label ?? descriptions.get('ami/' + id)?.label ?? descriptions.get('demo/' + id)?.label;
+export function topicLabel(id: string) {
+  return (descriptions.get('ami/' + id) ?? descriptions.get('demo/' + id))?.label;
+}
 
 async function openDatabase(data: Uint8Array) {
   const [{default:init}, {default:wasm}] = await Promise.all([

@@ -1,5 +1,6 @@
 """Resolve AMI annotation pointers into searchable, recording-local intervals."""
 
+import json
 import re
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
@@ -9,6 +10,9 @@ from processing.meetings.alignment import SpeakerTimeline, timed_word
 
 NITE = "{http://nite.sourceforge.net/}"
 SCHEMA = """
+    CREATE TABLE IF NOT EXISTS meeting_words (
+        meeting TEXT PRIMARY KEY REFERENCES meetings ON DELETE CASCADE, tracks TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS units (
         meeting TEXT NOT NULL REFERENCES meetings ON DELETE CASCADE,
         id TEXT NOT NULL, section TEXT NOT NULL, body TEXT NOT NULL,
@@ -120,6 +124,8 @@ class AmiPassages:
         return longest / 1000
 
     def store(self, db, turns, measured, detected, labels):
+        if self.lexical:
+            db.execute("INSERT INTO meeting_words VALUES (?,?)", (self.key, json.dumps(self.lexical)))
         details, clauses = [], defaultdict(list)
         for feature in measured.values():
             if feature.get("sourceExcerpt"):
@@ -149,6 +155,7 @@ class AmiPassages:
         )
         if (whole := measured.get(f"ami/{self.key}")) and whole["end"] == self.duration:
             rows[-1].update(whole["values"])
+            describe("meeting", whole)
         ontology = {
             n.get(NITE + "id"): n.get("name")
             for root in self.optional("ontologies/default-topics.xml")
@@ -180,6 +187,7 @@ class AmiPassages:
             feature = measured.get(f"ami/{self.key}/{uid}")
             if feature and (feature["start"], feature["end"]) == (start, end):
                 rows[-1].update(feature["values"])
+                describe(uid, feature)
         for uid, speaker, start, end, words in turns:
             lexical = [w for w in words if w.get("punc") != "true"]
             origins.update((w.get(NITE + "id"), uid) for w in lexical)
@@ -282,16 +290,22 @@ def passage_features(record, timeline):
     author = speakers[0] if excerpt else None
     if excerpt:
         speakers = timeline.speakers_between(start, end)
+    rate = temporal["speaking_rate_wpm"]
+    span = temporal.get("rate_span_ms")
+    rate_time = end - start
+    if excerpt and span and rate is not None:
+        rate_time = span[1] - span[0] - temporal["rate_laughter_ms"]
+    elif rate is None:
+        rate = round(60000 * record["word_count"] / rate_time, 2)
     return {
         "id": record["id"], "parent": record["parent_id"], "scope": record["scope"], "start": start, "end": end,
         "speakers": speakers, "author": author, "topic": record["topic"], "text": record.get("transcript", ""),
         **({"sourceExcerpt": record["source_excerpt"]} if record.get("source_excerpt") else {}),
         "topicEvidence": excerpt and record["topic_evidence"],
-        **({"rateTimeMs": temporal["rate_span_ms"][1] - temporal["rate_span_ms"][0] - temporal["rate_laughter_ms"],
-            "wordCount": record["word_count"]} if excerpt and temporal["rate_span_ms"] else {}),
+        "wordCount": record["word_count"], "rateTimeMs": rate_time,
         "gap": max(((p["end_ms"] - p["start_ms"]) / 1000 for p in temporal["pauses"]
                     if p["speaker_change"]), default=0),
         "values": {"pitch": prosody.get("median_f0_hz"), "level": prosody.get("median_dbfs"),
-                   "rate": temporal["speaking_rate_wpm"], "pitchRange": prosody.get("pitch_range_hz"),
+                   "rate": rate, "pitchRange": prosody.get("pitch_range_hz"),
                    "levelRange": prosody.get("volume_variation_db"), "snr": record["mix_acoustics"]["snr_proxy_db"]},
     }

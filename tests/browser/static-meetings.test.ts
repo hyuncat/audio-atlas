@@ -10,7 +10,7 @@ const record: MeetingRecord = {
   entries:[{id:'summary', section:'abstract', body:'Favourite animals', speaker:null, start_ms:null, end_ms:null}],
   links:[['summary','reply']],
   units:[
-    unit('chapter','conversation','Drawing animals',{start_ms:0,end_ms:25000,metrics:{score:.6,speakers:2,qualityMos:3.6}}),
+    unit('chapter','conversation','Drawing animals',{start_ms:0,end_ms:25000,metrics:{rawMos:2.6,speakers:2,qualityMos:3.6}}),
     unit('question','excerpt','Your favourite animal?',{speaker:'A',parent:'chapter',metrics:{pitch:105}}),
     unit('answer','excerpt','Beagles',{speaker:'B',parent:'chapter',origin:'reply',metrics:{pitch:200}}),
     unit('ack','excerpt','Okay',{speaker:'A',parent:'chapter'}),
@@ -22,9 +22,23 @@ const record: MeetingRecord = {
   ],
 };
 function search(plan: Plan, noise: number | 'preset' | null = null) {
-  return new StaticMeetingIndex({cutoff:.6, generic:['okay'], meetings:[record]},
-    {active:true, plan, noise, direction:'min', text:''});
+  return new StaticMeetingIndex({noisyMaxMos:2.6, generic:['okay'], meetings:[record]},
+    {active:true, plan, noise, direction:'max', text:''});
 }
+
+test('AMI topics prefer verified labels and use the linked annotation for unlabeled speech', () => {
+  const meeting = {...record, entries:[], links:[], units:[
+    unit('chapter','conversation','Project budget',{start_ms:0, end_ms:10000}),
+    unit('labeled','excerpt','I am the designer',{parent:'chapter', topic:'self-introduction'}),
+    unit('unlabeled','excerpt','We agree on the amount',{parent:'chapter'}),
+    unit('outside','excerpt','Later in the meeting',{start_ms:20000, end_ms:22000}),
+  ]};
+  const query = (topic: string) => new StaticMeetingIndex({noisyMaxMos:3, generic:[], meetings:[meeting]},
+    {active:true, plan:{...fresh(), topic}, noise:null, direction:'min', text:''}).detail('M1')!.hits;
+  assert.deepEqual(query('self-introduction').map(e => e.topic), ['self-introduction']);
+  assert.deepEqual(query('project budget').map(e => [e.id,e.annotatedTopic]), [['unlabeled','Project budget']]);
+  assert.equal(query('later')[0].annotatedTopic, undefined);
+});
 
 test('static meeting results preserve linked replies and dates, and omit unrelated acknowledgments', () => {
   const index = search({...fresh(), topic:'favorite animal'});
@@ -41,7 +55,7 @@ test('duration and noisiness use the chapter, pitch and speaker use the same exc
   assert.equal(hit.end_ms, 25000);
   assert.equal(hit.aligned![0].metrics.pitch, 200);
   assert.equal(hit.body, 'Beagles');
-  assert.deepEqual(search(plan, .61).groups(''), []);
+  assert.deepEqual(search(plan, 2.59).groups(''), []);
   assert.deepEqual(search({...plan,speaker:'A'}).groups(''), []);
   const quality: Plan = {...plan,rules:[...plan.rules,{field:'qualityMos',op:'gte',value:3.6}]};
   assert.equal(search(quality).groups('')[0].count, 1);

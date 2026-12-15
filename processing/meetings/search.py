@@ -65,8 +65,9 @@ class DiscussionSearch:
         self.direct.update(summaries)
         linked = {origin for summary, origin in links if summary in summaries}
         cited = {origin for _, origin in links}
-        titles = {n["id"]: self.terms(n["body"]) for n in topics}
-        names = {n["id"]: n["body"] for n in topics}
+        annotations = {n["id"]: n["body"] for n in topics if n["body"] != "Conversation"}
+        names = {n["id"]: n.get("topic") or annotations.get(n["id"], "") for n in topics}
+        titles = {key: self.terms(name) for key, name in names.items()}
         anchors = defaultdict(list)
         bridges = defaultdict(Counter)
         evidence = {}
@@ -75,7 +76,9 @@ class DiscussionSearch:
             body = self.terms(n["body"])
             description = self.terms((n.get("topic") or "") + " " + (n.get("action") or ""))
             evidence[n["id"]] = body, description
-            if terms and (terms <= body or terms <= description):
+            annotation = annotations.get(n["parent"], "")
+            named = not n.get("topic") and bool(body - self.generic) and terms == self.terms(annotation)
+            if terms <= body or terms <= description or named:
                 self.direct.add(n["id"])
                 if n["parent"]:
                     anchors[n["parent"]].append(n)
@@ -129,7 +132,7 @@ class DiscussionSearch:
 
 
 class NoiseWindows:
-    fields = ("score", "rawMos", "qualityMos", "discontinuityMos", "colorationMos", "loudnessMos")
+    fields = ("rawMos", "qualityMos", "discontinuityMos", "colorationMos", "loudnessMos")
 
     def __init__(self, db, meeting):
         self.windows, self.ends = [], []
@@ -137,7 +140,7 @@ class NoiseWindows:
             return
         rows = db.execute(
             f"""
-            SELECT n.start_ms, n.end_ms, n.noise_score, n.raw_noisiness_mos, {SQLiteCatalog.quality_columns(db)}
+            SELECT n.start_ms, n.end_ms, n.raw_noisiness_mos, {SQLiteCatalog.quality_columns(db)}
             FROM searchable_noisiness n JOIN measurements m USING (segment_id, version)
             JOIN segments s ON s.id=n.segment_id JOIN audio_revisions v ON v.id=s.revision_id
             WHERE n.dataset='ami' AND n.native_key=? AND v.sha256 || '.wav'=? ORDER BY n.start_ms
@@ -163,13 +166,15 @@ class NoiseWindows:
             i += 1
         if not covered or covered != end - start:
             return {}
-        return {field: total / covered for field, total in totals.items()}
+        ratings = {field: total / covered for field, total in totals.items()}
+        ratings["score"] = ratings["rawMos"]
+        return ratings
 
 
 class MeetingSearch:
     comparisons = dict(eq=operator.eq, lt=operator.lt, gt=operator.gt, lte=operator.le, gte=operator.ge)
     acoustic = {"pitch", "level", "rate", "pitchRange", "levelRange", "snr"}
-    quality = set(NoiseWindows.fields) - {"score"}
+    quality = set(NoiseWindows.fields)
     scopes = {"excerpt", "conversation", "meeting", "overlap", "laughter"}
 
     def __init__(self, plan, text, noise=None, direction="min"):
@@ -186,7 +191,7 @@ class MeetingSearch:
             self.scope not in self.scopes
             or self.speaker not in ("", "A", "B", "C", "D")
             or not isinstance(self.rules, list)
-            or len(self.rules) > 20
+            or len(self.rules) > 2 * (len(self.acoustic) + len(self.quality) + 3)
         ):
             raise ValueError("Invalid meeting filters")
         for r in self.rules:

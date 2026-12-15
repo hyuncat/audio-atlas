@@ -11,24 +11,22 @@ main.notebook { max-width:75rem; }
 .back-link { display:inline-block; padding-bottom:.8rem; }
 .note-card { border-top:1px solid var(--line); padding:1.25rem 0; }
 .notebook .note-date { margin:1.6rem 0 .6rem; color:var(--muted); font-size:.88rem; font-weight:600; }
-.notebook .open-meeting, .open-meeting { color:var(--purple); font-size:.875rem; }
+.notebook .open-meeting, .open-meeting { font-size:.875rem; }
 .note-card footer { margin:.65rem 0 0; padding:0; border:0; justify-content:flex-start; color:var(--muted); }
 .note-card footer a { display:inline-block; padding:.4rem .75rem; border:1px solid var(--rose-line); border-radius:.45rem; text-decoration:none; }
 .note-card footer a:hover { background:var(--honey); }
 .note-entries, .note-summary { list-style:none; padding:0; margin:.45rem 0 .85rem; }
 .note-entries li:not(.passage), .note-summary li { padding:.42rem 0; line-height:1.55; overflow-wrap:anywhere; }
 .entry-label { display:block; margin-bottom:.12rem; }
-.note-stamp { background:transparent; border:0; padding:0; margin-right:.55rem; color:var(--purple); text-decoration:underline; font:inherit; }
+.note-stamp { background:transparent; border:0; padding:0; margin-right:.55rem; color:var(--accent); text-decoration:underline; font:inherit; }
 #full-note, .within-matches { margin-top:1.5rem; border-top:1px solid var(--line); padding-top:1.3rem; }
 #summary-sections h3 { margin-top:1.25rem; }
 #full-transcript { max-width:none; border-top:1px solid var(--line); padding:1rem 0; }
 #full-transcript summary { font-weight:600; }
 .note-target { background:var(--honey); border-radius:.35rem; }
 .note-pager { display:flex; align-items:center; gap:1rem; font-size:.875rem; }
-.note-pager button { border:1px solid var(--line); background:white; padding:.4rem .7rem; border-radius:.4rem; }
+.note-pager button { border:1px solid var(--line); background:var(--surface); padding:.4rem .7rem; border-radius:.4rem; }
 
-.date-filter { display:flex; justify-content:center; align-items:center; gap:.5rem; margin-top:.85rem; color:var(--muted); font-size:.875rem; }
-.date-filter input { color:var(--ink); background:white; border:1px solid var(--line); border-radius:.4rem; padding:.3rem .5rem; }
 .notebook #filter-panel h2 { font-size:1.8rem; }
 #note-source { margin:.4rem 0 1rem; }
 .note-body { white-space:pre-line; }

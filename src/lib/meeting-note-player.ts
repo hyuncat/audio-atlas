@@ -1,7 +1,7 @@
 import {clock, type Passage} from './search';
 import {meetingTransport} from './transport';
 import {meetingWaveform} from './waveform';
-import {mediaUrl, staticLibrary} from './library-assets';
+import {mediaUrl, waveformTile} from './library-assets';
 
 export class MeetingNotePlayer {
   private readonly playback: ReturnType<typeof meetingTransport>;
@@ -13,12 +13,7 @@ export class MeetingNotePlayer {
   constructor(base: URL, media: string, duration: number, matches: Passage[], initial: number, beforePlay: () => void) {
     const audio = document.querySelector<HTMLAudioElement>('#audio')!;
     audio.dataset.source = mediaUrl(base, media, true).href;
-    this.wave = meetingWaveform(duration, async tile => {
-      const file = staticLibrary ? tile + '.json' : String(tile);
-      const response = await fetch(new URL('library-assets/waveform/' + media + '/' + file, base));
-      if (!response.ok) throw Error('Waveform unavailable');
-      return response.json();
-    });
+    this.wave = meetingWaveform(duration, tile => waveformTile(base, media, tile));
     this.wave.matches(matches);
     this.playback = meetingTransport(audio, duration, jump => {
       const {position, playing, speed, clip} = this.playback;

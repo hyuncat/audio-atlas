@@ -3,7 +3,7 @@ import SiteLayout from '../layouts/SiteLayout.astro';
 import '../styles/library.css';
 import FilterPanel from '../components/FilterPanel.astro';
 import {datasets} from '../lib/library-search';
-import {defaultQuery} from '../lib/search';
+import {defaultQuery, exampleQueries} from '../lib/search';
 import {sources} from '../data/sources';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 ---
@@ -16,35 +16,35 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
         <input id="query" name="q" value={defaultQuery} type="search" maxlength="800" aria-label="Search audio clips" placeholder="Search by sound, speech or topic" autocomplete="off" />
         <button class="submit" type="submit">Search</button>
       </form>
-      <form class="suggestions" method="get" aria-label="Example searches">
-        {[
-          {query:'Quiet speaking', needs:'volume'},
-          {query:'Clips with laughter', needs:'meeting'},
-          {query:'Clips talking about an animal'},
-          {query:'Low quality recording conditions', needs:'quality'},
-          {query:'Noisy clips'},
-          {query:'Clips over 5s'},
-          {query:'Overlap over 1s', needs:'meeting'},
-        ].map(({query, needs}) =>
-          <button type="submit" name="q" value={query} data-needs={needs}>{query}</button>)}
+      <form class="suggestions" method="get" aria-labelledby="example-label">
+        <span id="example-label">Example queries:</span>
+        {exampleQueries.map(text => <button type="submit" name="q" value={text}>{text}</button>)}
       </form>
-      <div class="query-feedback"><span id="query-status" role="status"></span><button id="cancel-query" type="button" hidden>Cancel</button></div>
-      <div class="applied"><div id="active-filters" aria-label="Applied filters"></div>
-        <button id="toggle-filters" type="button" aria-controls="filter-panel" aria-expanded="true">Filters</button></div>
+      <div class="query-feedback">
+        <details id="query-progress" hidden>
+          <summary><span></span></summary>
+          <ol aria-label="Search steps"></ol>
+        </details>
+        <button id="cancel-query" type="button" hidden>Cancel</button>
+        <span id="query-status" role="status"></span>
+      </div>
     </header>
-    <div class="workspace"><div class="recording-content">
-    <section class="library-matches" aria-labelledby="matches-title">
-      <div class="library-heading"><h2 id="matches-title" tabindex="-1">Matching passages</h2><span id="count" role="status">Opening catalog…</span></div>
+    <div class="workspace"><FilterPanel>
+      <details class="filter-group" id="context-group"><summary>Dataset</summary>
       <div class="dataset-options" role="group" aria-label="Dataset">
         {Object.entries({all:'All datasets', ...datasets}).map(([value,label]) =>
           <button type="button" data-dataset={value} aria-pressed={value === 'all'}>{label} <span></span></button>)}
-      </div>
+      </div></details>
+    </FilterPanel><div class="recording-content">
+    <section class="library-matches" aria-labelledby="matches-title">
+      <div class="library-heading"><h2 id="matches-title" tabindex="-1">Matching passages</h2><span id="count" role="status">Opening catalog…</span></div>
       <p id="audio-error" role="status" hidden></p>
       <p id="notice" role="status" hidden></p>
       <ol id="library-results"></ol>
+      <div class="results-loading" aria-hidden="true"><span class="spinner"></span></div>
       <nav id="pages" aria-label="Result pages" hidden><button id="previous" type="button">Previous</button><span id="page-range"></span><button id="next" type="button">Next</button></nav>
     </section>
-    </div><FilterPanel /></div>
+    </div></div>
     <footer><span>Audio from <a href={sources.ami}>AMI</a> and <a href={sources.libri}>LibriSpeech</a>.</span><span>Speech quality predicted by <a href={sources.nisqa}>NISQA v2</a></span></footer>
     <noscript>Enable JavaScript to search the <a href={sources.sqlite}>SQLite</a> catalog.</noscript>
   </main>

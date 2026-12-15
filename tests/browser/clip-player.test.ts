@@ -30,7 +30,9 @@ test('each clip can seek before play, resume independently and stop at its endpo
     const node = () => ({classList:{toggle() {}}, attributes:new Map<string,string>(),
       setAttribute(name:string, value:string) { this.attributes.set(name, value); }, textContent:'', value:'0',
       get valueAsNumber() { return Number(this.value); }, onclick() {}, oninput() {}, onchange() {}});
-    const controls = {row:node(), button:node(), seek:node(), elapsed:node(), error:node()};
+    const properties = new Map<string, string>();
+    const waveform = {style:{setProperty:(key: string, value: string) => properties.set(key, value)}};
+    const controls = {row:node(), button:node(), seek:node(), elapsed:node(), error:node(), waveform, properties};
     new ClipPlayer({start, end:start+3000, datasetName:'AMI Meeting Corpus', recordingId:'ES2002a', source:new URL('http://localhost/test.wav'), metrics:{}},
       group, controls as unknown as ConstructorParameters<typeof ClipPlayer>[2]);
     return controls;
@@ -42,6 +44,8 @@ test('each clip can seek before play, resume independently and stop at its endpo
   first.seek.oninput();
   assert.equal(first.elapsed.textContent, '0.50 / 3.00 s');
   assert.equal(second.elapsed.textContent, '0.00 / 3.00 s');
+  assert.equal(first.properties.get('--clip-position'), 100 * 500 / 3000 + '%');
+  assert.equal(second.properties.get('--clip-position'), '0%');
   assert.equal(TestAudio.instances.length, 0);
   const start = async (controls: typeof first) => {
     controls.button.onclick();
@@ -58,11 +62,13 @@ test('each clip can seek before play, resume independently and stop at its endpo
   const next = await start(second);
   assert.equal(playing.paused, true);
   assert.equal(first.elapsed.textContent, '1.00 / 3.00 s');
+  assert.equal(first.properties.get('--clip-position'), 100 * 1000 / 3000 + '%');
   assert.equal(next.currentTime, 10);
   next.currentTime = 14;
   next.dispatchEvent(new Event('timeupdate'));
   assert.equal(next.paused, true);
   assert.equal(second.elapsed.textContent, '3.00 / 3.00 s');
+  assert.equal(second.properties.get('--clip-position'), '100%');
   assert.equal((await start(first)).currentTime, 5);
   group.pause();
 });

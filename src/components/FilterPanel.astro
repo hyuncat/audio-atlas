@@ -1,37 +1,91 @@
 ---
-import {metrics, scopes, reference} from '../lib/filter-plan';
-interface Props { meetings?: boolean; individual?: boolean }
-const {meetings = false, individual = false} = Astro.props;
+import {isMos, metrics, qualityFields, scopes, reference, type Metric} from '../lib/filter-plan';
+import {metricGuide} from '../data/metric-guide';
+import MetricHelp from './MetricHelp.astro';
+import SliderLegend from './SliderLegend.astro';
+interface Props { meetings?: boolean }
+const {meetings = false} = Astro.props;
+
+const groups = [
+  {title:'Subjective acoustic quality', fields:qualityFields},
+  {title:'Prosody', fields:['pitch', 'pitchRange', 'level', 'levelRange', 'rate']},
+  {title:'Background noise', fields:['rawMos', 'snr']},
+  {title:'Timing & speakers', fields:['duration', 'speakers', 'gap']},
+] satisfies {title:string; fields:readonly Metric[]}[];
 ---
-<aside id="filter-panel" data-meetings={String(meetings)} data-speaker-prefix={meetings ? '' : 'ES2002a · '} aria-labelledby="filter-title">
-  <form id="filter-form">
-    <div class="filter-heading"><h2 id="filter-title">Filters</h2><button type="button" id="clear-filters">Reset</button></div>
-    <label>Noisiness<select id="direction" aria-label="Noisiness comparison">
-      <option value="any">Any noisiness</option><option value="min">At least</option><option value="max">At most</option>
-    </select></label>
-    <label id="threshold-label" hidden>Noise score (0–1)<input id="threshold" type="number" min="0" max="1" step="0.01" value="0.50" /></label>
-    <label>Play back<select id="filter-scope">{Object.entries(scopes).map(([value,label]) => <option value={value}>{value === 'excerpt' ? 'Clips and excerpts' : label}</option>)}</select></label>
-    <label id="speaker-label">{meetings ? (individual ? 'Speaker in this meeting' : 'Speaker label within each meeting') : 'Speaker in ES2002a'}<select id="filter-speaker"><option value="">Any speaker</option>{['A','B','C','D'].map(id => <option value={id}>{id}</option>)}</select></label>
-    <label>Discussion topic<input id="filter-topic" type="text" maxlength="160" placeholder="Any topic" /></label>
-    <div id="filter-rules"></div>
-    <button id="add-rule" type="button">+ Add numeric filter</button>
-    <details class="reference">
-      <summary>Speech quality scores</summary>
-      <p>Predicted mean opinion scores (MOS) run from 1 (poor) to 5 (excellent). The noise score runs from 0 (clean) to 1 (noisy).</p>
-    </details>
-    {!meetings && <p id="filter-coverage" class="reference"></p>}
-    <details class="reference">
-      <summary>Low and high cutoffs</summary>
-      <table class="cutoffs">
-        <thead><tr><th scope="col">Measure</th><th scope="col">Low ≤</th><th scope="col">High ≥</th></tr></thead>
-        <tbody>{Object.entries(reference).map(([key, r]) => {
-          const {label, unit} = metrics[key as keyof typeof reference];
-          return <tr><th scope="row">{label} ({unit})</th><td>{r.low}</td><td>{r.high}</td></tr>;
-        })}</tbody>
-      </table>
-      <p>Based on speech in meeting ES2002a.</p>
-    </details>
-    <p id="filter-error" role="status" hidden></p>
-    <button type="submit" class="submit">Apply filters</button>
-  </form>
+<aside id="filter-panel" aria-labelledby="filter-title">
+  <details id="filter-box" open>
+    <summary id="toggle-filters"><h2 id="filter-title">Filters</h2></summary>
+    <form id="filter-form">
+      <div id="active-filters" role="group" aria-label="Applied filters"></div>
+      <div class="filter-actions"><button type="submit" class="submit">Apply filters</button><button type="button" id="clear-filters">Reset</button></div>
+      <SliderLegend />
+      <p id="filter-error" role="status" hidden></p>
+      {meetings ? <details class="filter-group" id="context-group"><summary>Meeting</summary><slot />
+        <label>Meeting result type<select id="filter-scope">
+        {Object.entries(scopes).map(([value,label]) => <option value={value}>{label}</option>)}
+      </select></label></details> : <slot />}
+      <details class="filter-group" id="topic-group">
+        <summary>Spoken content</summary>
+        <div class="metric-heading">
+          <label id="name-topic" for="filter-topic">Discussion topic</label>
+          <MetricHelp id="help-topic" labelId="name-topic">{metricGuide.topic[1]}</MetricHelp>
+        </div>
+        <input id="filter-topic" type="text" maxlength="160" placeholder="Any topic" />
+      </details>
+      {groups.map(({title, fields}) => <details class="filter-group">
+        <summary>{title}</summary>
+        {fields.map(field => {
+          const {label, unit} = metrics[field];
+          const scale = isMos(field) ? '1–5' : unit;
+          const discrete = field === 'speakers';
+          return <div class="metric-filter" data-field={field} role="group" aria-labelledby={'name-' + field} hidden={field === 'gap'}>
+            <div class="metric-heading">
+              <span><span class="metric-name" id={'name-' + field}>{label}</span>{scale && <small> ({scale})</small>}</span>
+              <MetricHelp id={'help-' + field} labelId={'name-' + field}>
+                {discrete
+                  ? <span data-overlap-description={metricGuide.overlapSpeakers[1]}>{metricGuide.speakers[1]}</span>
+                  : metricGuide[field][1]}
+              </MetricHelp>
+            </div>
+            <div class="metric-range">
+              <div class="range-bounds">
+                {['Minimum', 'Maximum'].map(side => <label><span>{side}</span>
+                  <input type="number" step={discrete ? '1' : 'any'} min={isMos(field) || discrete ? 1 : undefined}
+                    max={isMos(field) ? 5 : discrete ? 4 : undefined}
+                    placeholder="Any" aria-label={label + ' ' + side.toLowerCase()} />
+                </label>)}
+              </div>
+              <div class="range-track">
+                <span class="range-hit-area" aria-hidden="true"></span>
+                {['Minimum', 'Maximum'].map(side =>
+                  <input type="range" aria-label={label + ' ' + side.toLowerCase() + ' slider'} aria-describedby={'stats-' + field} />)}
+              </div>
+              <div class="range-ticks" aria-hidden="true"></div>
+              <p class="range-stats" id={'stats-' + field}></p>
+            </div>
+            {discrete && <select id="overlap-tier" aria-label="Minimum voices at once" hidden>
+              {[2,3,4].map(n => <option value={n}>{n}</option>)}
+            </select>}
+          </div>;
+        })}
+      </details>)}
+      {!meetings && <p id="filter-coverage" class="reference" hidden></p>}
+      <details class="reference">
+        <summary>Subjective acoustic quality scores</summary>
+        <p>NISQA predicts how listeners would rate speech on a scale from 1 (poor) to 5 (excellent).</p>
+      </details>
+      <details class="reference">
+        <summary>Low and high cutoffs</summary>
+        <p>In the search box, phrases such as “low pitch range” and “high volume” use the cutoffs below, set one standard deviation below or above each measure’s mean across AMI and LibriSpeech.</p>
+        <table class="cutoffs">
+          <thead><tr><th scope="col">Measure</th><th scope="col">Low ≤</th><th scope="col">High ≥</th></tr></thead>
+          <tbody>{Object.entries(reference).map(([key, r]) => {
+            const {label, unit} = metrics[key as keyof typeof reference];
+            return <tr><th scope="row">{label} ({unit})</th><td>{r.low ?? '—'}</td><td>{r.high ?? '—'}</td></tr>;
+          })}</tbody>
+        </table>
+      </details>
+    </form>
+  </details>
 </aside>

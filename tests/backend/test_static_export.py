@@ -76,12 +76,11 @@ class StaticExportTest(unittest.TestCase):
                           raw_coloration_mos=2.9, raw_loudness_mos=4.3""")
             db.commit()
         _, recordings = self.library.build()
-        self.assertEqual(recordings, 3)
+        self.assertEqual(recordings, 2)
         self.assertFalse((self.site / "audio").exists())
         self.assertEqual({f.name for f in (self.assets / "media").iterdir()},
-                         {self.meeting[1], self.book[1], self.whole[1]})
+                         {self.meeting[1], self.whole[1]})
         self.assertEqual((self.assets / "media" / self.whole[1]).read_bytes(), self.whole[0].read_bytes())
-        self.assertEqual(sf.info(self.assets / "media" / self.book[1]).frames, 12000)
         media = self.assets / "media" / self.meeting[1]
         manifest = json.loads((media / "segments.json").read_text())
         self.assertEqual([(m["start"], m["end"]) for m in manifest],
@@ -93,7 +92,7 @@ class StaticExportTest(unittest.TestCase):
         notes = json.loads((self.assets / "meetings.json").read_text())["meetings"][0]
         self.assertEqual(notes["meeting"]["duration_ms"], 30375)
         self.assertEqual(notes["entries"][0]["body"], "Hello")
-        self.assertEqual(notes["entries"][0]["metrics"]["score"], 0.5)
+        self.assertEqual(notes["entries"][0]["metrics"]["score"], 3.0)
         self.assertAlmostEqual(notes["entries"][0]["metrics"]["qualityMos"], 4.1)
         self.assertAlmostEqual(notes["entries"][0]["metrics"]["colorationMos"], 2.9)
         self.assertIn("excerpt", [u["section"] for u in notes["units"]])
@@ -107,6 +106,24 @@ class StaticExportTest(unittest.TestCase):
                 FROM clips""").fetchall(), [(4.1,3,3.7,2.9,4.3)])
             self.assertEqual(set(db.execute("SELECT DISTINCT dataset FROM clips")), {("ami",), ("librispeech",)})
             self.assertFalse(any(col[1].startswith("human") for col in db.execute("PRAGMA table_info(clips)")))
+            self.assertEqual(db.execute("SELECT word_count FROM clips WHERE dataset='ami' ORDER BY start_ms").fetchall(),
+                             [(0,), (1,), (0,), (0,)])
+
+    def test_complete_utterance_uses_all_windows_and_keeps_missing_ratings(self):
+        with closing(sqlite3.connect(self.catalog.paths["database"])) as db, db:
+            self.track(db, 4, "librispeech", "long", "clean", "long.flac", 15, 15)
+            migration = Path(__file__).resolve().parents[2] / "processing/storage/003_nisqa.sql"
+            db.executescript(migration.read_text())
+            db.execute("""UPDATE measurements SET raw_quality_mos=4, raw_loudness_mos=1 WHERE segment_id IN
+                          (SELECT id FROM segments WHERE revision_id=4 AND start_frame=0)""")
+            db.execute("""UPDATE measurements SET raw_quality_mos=1, raw_noisiness_mos=4.5 WHERE segment_id IN
+                          (SELECT id FROM segments WHERE revision_id=4 AND start_frame>0)""")
+        with self.catalog.open() as source, closing(sqlite3.connect(":memory:")) as web:
+            self.catalog.populate(source, web, publishing=True)
+            self.assertEqual(web.execute("""SELECT start_ms,end_ms,whole_recording,transcript,word_count,
+                speaking_rate_wpm,noisiness_mos,quality_mos,loudness_mos FROM clips WHERE source_id='long'""").fetchall(),
+                [(0, 15000, 1, "fixture words", 2, 8.0, 3.5, 3.0, None)])
+            self.assertEqual(web.execute("SELECT count(*) FROM recordings WHERE source_id='reader'").fetchone()[0], 0)
 
     def test_replacement_removes_stale_files_and_failed_build_keeps_previous_site(self):
         self.library.build()
@@ -132,9 +149,9 @@ class StaticExportTest(unittest.TestCase):
             db.execute("UPDATE recording_metadata SET source_path='missing.wav' WHERE recording_id=3")
         with self.catalog.open() as source, closing(sqlite3.connect(":memory:")) as web:
             assets = self.catalog.populate(source, web, publishing=True)
-            self.assertEqual(len(assets), 2)
+            self.assertEqual(len(assets), 1)
             self.assertEqual(set(web.execute("SELECT DISTINCT dataset FROM clips")),
-                             {("ami",), ("librispeech",)})
+                             {("ami",)})
 
     def test_mislabeled_audio_fails_closed(self):
         with closing(sqlite3.connect(self.catalog.paths["database"])) as db:

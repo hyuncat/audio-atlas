@@ -171,6 +171,14 @@ class WorkerSchedulingTest(unittest.TestCase):
                 self.assertEqual(second.pending, [])
                 self.assertEqual(second.stats.skipped_recordings, 2)
 
+                dataset.key = "librispeech"
+                for budget, expected in [(10.999, []), (11, ["a"]), (21.5, ["a"]), (22, ["a", "b"])]:
+                    with self.subTest(budget=budget):
+                        plan = pipeline.plan(dataset, seconds=budget)
+                        self.assertEqual([j.recording.source.key for j in plan.recordings], expected)
+                        self.assertEqual(plan.stats.seconds, 11 * len(expected))
+                        self.assertEqual([j.window for j in plan.pending], [Window(0, 1100)] * len(expected))
+
     def test_backfills_only_missing_acoustics_and_resumes_without_rescoring_noise(self):
         with tempfile.TemporaryDirectory() as tmp, closing(SQLiteCatalog(Path(tmp) / "db")) as catalog:
             source = SourceRecording("clip", Path(tmp) / "clip")

@@ -9,6 +9,7 @@ interface Controls {
   seek: HTMLInputElement;
   elapsed: HTMLElement;
   error: HTMLElement;
+  waveform?: HTMLElement;
 }
 
 export class ClipPlayer {
@@ -90,6 +91,7 @@ export class ClipPlayer {
     const playing = this.playback?.playing ?? false;
     const seconds = (this.offset / 1000).toFixed(2);
     seek.value = String(Math.round(this.offset));
+    this.controls.waveform?.style.setProperty('--clip-position', 100 * seek.valueAsNumber / (this.length || 1) + '%');
     seek.setAttribute('aria-valuetext', seconds + ' seconds');
     elapsed.textContent = seconds + ' / ' + (this.length / 1000).toFixed(2) + ' s';
     button.setAttribute('aria-label', (playing ? 'Pause ' : 'Play ') + this.name);

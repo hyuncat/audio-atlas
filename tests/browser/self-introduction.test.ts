@@ -53,7 +53,6 @@ test('volume applies to the attributed words only when requested', () => {
     assert.deepEqual(hits.map(h => [h.start, h.end]), [[77440, 80870]]);
     assert.match(hits[0].description!, /Median volume -58\.54 dBFS/);
   }
-  assert.equal(reference.level.low, -56.41);
 });
 
 test('explicit solo speech and manual speaker counts remain strict', () => {
@@ -70,7 +69,7 @@ test('speaker, scope and duration use the returned interval', () => {
   const plan = {...intro, rules:[...intro.rules]};
   plan.rules.push({field:'duration',op:'gt',value:1.5});
   assert.ok(execute(plan, meeting, rankTopics(plan.topic, encode)).every(h => h.end - h.start > 1500));
-  assert.equal(search('One speaker, low volume').length, 9);
+  assert.equal(search('One speaker, low volume').length, 10);
 });
 
 test('a new topic uses the same encoder as the precomputed index', () => {
@@ -85,7 +84,7 @@ test('a new topic uses the same encoder as the precomputed index', () => {
 
 test('the model must preserve the requested subject and ground any speaker ID', () => {
   const model = {scope:'excerpt', speaker:'', topic:'', issue:'',
-    rules:[{field:'speakers', op:'eq', value:1, phrase:'One speaker'}]};
+    rules:[{field:'speakers', op:'eq', value:1}]};
   assert.throws(() => readModelPlan({...model, speaker:'A'}, query), /unnamed speaker/);
   assert.throws(() => readModelPlan(model, query), /missed/);
   assert.deepEqual(readModelPlan({...model, topic:'introducing themself'}, query), intro);
@@ -116,7 +115,8 @@ test('a new question can replace a topic search without acquiring unrelated acou
   const question = 'In which meeting did they mention coffee machines?';
   const plan = {...fresh('meeting'), topic:'coffee machines'};
   assert.equal(parseLocal(question), null);
-  assert.deepEqual(readModelPlan({...plan, issue:'', rules:[
-    {phrase:'coffee machines', field:'level', op:'gte', value:-43.41},
-  ]}, question), plan);
+  assert.deepEqual(readModelPlan({...plan, issue:''}, question), plan);
+  assert.throws(() => readModelPlan({...plan, issue:'', rules:[
+    {field:'level', op:'gte', value:reference.level.high},
+  ]}, question), /numeric threshold/);
 });

@@ -1,57 +1,59 @@
 ---
+import MetricText from '../components/MetricText.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import ProcessingFlow from '../components/ProcessingFlow.astro';
 import {sources} from '../data/sources';
-import {presets} from '../lib/filter-plan';
+import {metricGuide} from '../data/metric-guide';
+import {qualityFields} from '../lib/filter-plan';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const groups = [
   {
-    id: 'quality', title: 'Acoustic quality',
-    intro: 'Predicted mean opinion scores (MOS) range from 1 (poor) to 5 (excellent). Passage scores weight each window by its overlap time.',
+    id: 'spoken-content', title: 'Spoken content',
     terms: [
-      ['Overall quality', `Overall listening experience. “Low quality” means below ${presets.lowQuality.value}/5.`],
-      ['Freedom from noise', 'Higher scores mean less audible background noise.'],
-      ['Continuity', 'Higher scores mean fewer breaks or dropouts.'],
-      ['Natural tone', 'Higher scores mean less muffled or tinny speech.'],
-      ['Volume comfort', 'How comfortable the listening level sounds.'],
+      metricGuide.topic,
+      ['Transcript text', 'Words that appear in the transcript.'],
     ],
   },
   {
+    id: 'quality', title: 'Subjective acoustic quality',
+    intro: 'NISQA v2 predicts mean opinion scores from 1 (poor) to 5 (excellent). Passage scores weight each window by its overlap time.',
+    terms: qualityFields.map(field => metricGuide[field]),
+  },
+  {
     id: 'prosody', title: 'Prosody',
-    intro: 'Pitch and volume use 50 ms frames sampled every 20 ms. Ranges span the 10th to 90th percentiles.',
+    intro: 'Pitch and volume use 50 ms frames sampled every 20 ms.',
     terms: [
-      ['Median pitch', 'Median fundamental frequency of voiced frames (Hz).'],
-      ['Pitch range', 'Spread of voiced pitch (Hz).'],
-      ['Median volume', 'Median frame level (dBFS). Closer to zero is louder.'],
-      ['Volume range', 'Spread of frame levels (dB).'],
-      ['Speaking rate', 'Word count divided by speech time in minutes (WPM).'],
+      metricGuide.pitch,
+      metricGuide.pitchRange,
+      metricGuide.level,
+      metricGuide.levelRange,
+      metricGuide.rate,
     ],
   },
   {
     id: 'noise', title: 'Background noise',
     terms: [
-      ['Noise score', '(5 − freedom from noise) ÷ 4, from 0 (clean) to 1 (noisy).'],
-      ['Estimated signal-to-noise ratio (SNR)', '10 × log₁₀ of speech power divided by background power (dB). Speech power excludes estimated background noise.'],
+      metricGuide.rawMos,
+      metricGuide.snr,
     ],
   },
   {
     id: 'timing', title: 'Timing & speakers',
     terms: [
-      ['Duration', 'Playback end minus start, including pauses (s).'],
-      ['Distinct speakers', 'Number of unique speakers in the passage.'],
-      ['Voices at once', 'Minimum number of speakers with overlapping words throughout the clip.'],
-      ['Longest between-speaker pause', 'Longest gap of at least 250 ms when speakers change.'],
+      metricGuide.duration,
+      metricGuide.speakers,
+      metricGuide.overlapSpeakers,
+      metricGuide.gap,
       ['Spoken words', 'Transcript words, excluding punctuation and sound tags.'],
-      ['Voiced span', 'First to last audible speech frame, including pauses (ms).'],
-      ['Speech time for rate', 'First to last detected speech, minus laughter-only intervals (ms).'],
+      ['Spoken duration', 'Total time with detected speech inside the clip (s). Pauses are excluded and simultaneous voices count once.'],
     ],
   },
   {
     id: 'laughter', title: 'Laughter',
     terms: [
       ['Laughter duration', 'Event end minus start (ms). A single timestamp has no known duration.'],
-      ['Detector score', 'Peak laughter score across at least four consecutive 40 ms frames scoring ≥ 0.10. The peak must reach 0.20.'],
+      ['Peak laughter detection score', 'Peak laughter score across at least four consecutive 40 ms frames scoring ≥ 0.10. The peak must reach 0.20.'],
     ],
   },
 ];
@@ -78,9 +80,9 @@ const groups = [
         {groups.map(group =>
           <section id={group.id} aria-labelledby={group.id + '-title'}>
             <h2 id={group.id + '-title'}>{group.title}</h2>
-            {group.intro && <p>{group.intro}</p>}
+            {group.intro && <p><MetricText text={group.intro} /></p>}
             <dl>
-              {group.terms.map(([term, definition]) => <div><dt>{term}</dt><dd>{definition}</dd></div>)}
+              {group.terms.map(([term, definition]) => <div><dt><MetricText text={term} /></dt><dd><MetricText text={definition} /></dd></div>)}
             </dl>
           </section>
         )}
@@ -136,7 +138,7 @@ const groups = [
 </SiteLayout>
 
 <style>
-  .about { max-width: 69rem; padding: clamp(2rem, 4vw, 3.5rem) 0 5rem; }
+  .about { max-width: 69rem; padding-block: clamp(2rem, 4vw, 3.5rem) 5rem; }
   h1 { text-align: left; font-size: clamp(2.8rem, 6vw, 4.6rem); }
   .intro { max-width: 76ch; color: var(--muted); font-size: 1.05rem; line-height: 1.6; }
   .intro p { line-height: inherit; }
@@ -151,8 +153,8 @@ const groups = [
   .guide { display: grid; grid-template-columns: 13rem 1fr; gap: 3rem; border-top: 1px solid var(--line); padding-top: 2rem; font-size: .96rem; }
   nav { position: sticky; top: 2rem; align-self: start; display: grid; gap: .7rem; }
   nav h2 { margin-bottom: .6rem; }
-  a { color: var(--purple); }
-  a:hover { color: var(--magenta); }
+  a { color: var(--accent); }
+  a:hover { color: var(--accent-hover); }
   nav a { text-decoration: none; }
   nav a:hover { text-decoration: underline; }
   section { scroll-margin-top: 2rem; }

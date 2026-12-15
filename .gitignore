@@ -12,6 +12,7 @@ __pycache__/
 *.log
 
 # Local settings and credentials
+/AGENTS.md
 .env
 .env.*
 !.env.example

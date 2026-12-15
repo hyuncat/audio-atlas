@@ -1,0 +1,42 @@
+<details class="slider-help">
+  <summary>What do the slider colors mean?</summary>
+  <div id="slider-legend">
+    <div class="range-key">
+      <div class="range-key-scale" aria-hidden="true">
+        <i class="sd-marker" style="left: 25%"></i>
+        <i class="mean-marker" style="left: 50%"></i>
+        <i class="sd-marker" style="left: 75%"></i>
+      </div>
+      <div class="range-key-labels"><span>−2 SD</span><span>−1 SD</span><b>Mean</b><span>+1 SD</span><span>+2 SD</span></div>
+    </div>
+    <p>The colors show how far a value is from the mean. The triangle marks the mean. White lines mark one standard deviation (SD) below and above it.</p>
+  </div>
+</details>
+
+<script>
+  const legend = document.querySelector<HTMLDetailsElement>('.slider-help')!;
+  const question = legend.querySelector('summary')!;
+  question.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'touch' || legend.open) return;
+    legend.dataset.preview = '';
+    legend.open = true;
+  });
+  legend.addEventListener('pointerleave', () => {
+    if (legend.hasAttribute('data-preview')) {
+      delete legend.dataset.preview;
+      legend.open = false;
+    }
+  });
+  question.addEventListener('click', event => {
+    if (legend.hasAttribute('data-preview')) {
+      event.preventDefault();
+      delete legend.dataset.preview;
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && (legend.contains(document.activeElement) || legend.hasAttribute('data-preview'))) {
+      legend.open = false;
+      delete legend.dataset.preview;
+    }
+  });
+</script>
