@@ -82,9 +82,9 @@ export function parseLocal(text: string): Plan | null {
         value:Number(value) / (unit.startsWith('m') ? 1000 : 1)});
       return ' ';
     });
-  const scope = rest.match(/\b(clips?|excerpts?|passages?|conversations?|discussions?|meetings?)\b/);
+  const scope = rest.match(/\b(?:all\s+)?(?:(?:full|whole)\s+)?(clips?|recordings?|excerpts?|passages?|conversations?|discussions?|meetings?)\b/);
   if (scope) {
-    p.scope = scope[0].startsWith('meeting') ? 'meeting' : /^(conversation|discussion)/.test(scope[0]) ? 'conversation' : 'excerpt';
+    p.scope = scope[1].startsWith('meeting') ? 'meeting' : /^(conversation|discussion)/.test(scope[1]) ? 'conversation' : 'excerpt';
     rest = rest.replace(scope[0],' ');
   }
   if (scope) rest = rest.replace(/^\s*(?:which|what)\b\s*(?:have|has|had|contain|include|feature|are|is)?\b/i, ' ');

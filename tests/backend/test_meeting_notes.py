@@ -154,6 +154,16 @@ class MeetingPassageTest(unittest.TestCase):
         plan["rules"][0]["value"] = 3
         self.assertEqual(self.notes.read("","",plan=plan)["meetings"],[])
 
+    def test_explicit_scope_without_other_filters(self):
+        self.assertEqual(self.notes.read("M1", "")["hits"], [])
+        for scope in ("excerpt", "conversation", "meeting"):
+            with self.subTest(scope=scope):
+                hits = self.notes.read("M1", "", plan={"scope": scope})["hits"]
+                self.assertTrue(hits)
+                self.assertEqual({hit["section"] for hit in hits}, {scope})
+                if scope == "meeting":
+                    self.assertEqual([(hit["start_ms"], hit["end_ms"]) for hit in hits], [(0, 30000)])
+
     def test_discussion_includes_indirect_replies_and_excludes_unrelated_turns(self):
         hits = self.notes.read("M1","Favorite animal")["hits"]
         self.assertEqual([h["id"] for h in hits],["summary","M1.A.s1","M1.B.s0"])

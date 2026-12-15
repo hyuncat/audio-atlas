@@ -288,7 +288,7 @@ class MeetingNotes:
         has_preset = source.execute("SELECT 1 FROM sqlite_schema WHERE name='filter_presets'").fetchone()
         cutoff = SQLiteCatalog.noisy_cutoff(source) if has_preset else 3.0
         search = MeetingSearch(plan, query, cutoff if noise == "preset" else noise, direction)
-        active = bool(search.topic or search.filtered)
+        active = bool(plan.get("scope") or search.topic or search.filtered)
         meetings = db.execute(
             """
             SELECT * FROM meetings WHERE (?='' OR id=?) AND (? IS NULL OR recorded_date=?)

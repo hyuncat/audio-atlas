@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {fresh, type Plan} from '../../src/lib/filter-plan';
+import {parseLocal} from '../../src/lib/query-parser';
 import {StaticMeetingIndex, type MeetingRecord, type Unit} from '../../src/lib/static-meetings';
 
 const unit = (id: string, section: string, body: string, extra: Partial<Unit> = {}): Unit =>
@@ -10,6 +11,7 @@ const record: MeetingRecord = {
   entries:[{id:'summary', section:'abstract', body:'Favourite animals', speaker:null, start_ms:null, end_ms:null}],
   links:[['summary','reply']],
   units:[
+    unit('whole','meeting','Full meeting',{start_ms:0,end_ms:31000}),
     unit('chapter','conversation','Drawing animals',{start_ms:0,end_ms:25000,metrics:{rawMos:2.6,speakers:2,qualityMos:3.6}}),
     unit('question','excerpt','Your favourite animal?',{speaker:'A',parent:'chapter',metrics:{pitch:105}}),
     unit('answer','excerpt','Beagles',{speaker:'B',parent:'chapter',origin:'reply',metrics:{pitch:200}}),
@@ -25,6 +27,14 @@ function search(plan: Plan, noise: number | 'preset' | null = null) {
   return new StaticMeetingIndex({noisyMaxMos:2.6, generic:['okay'], meetings:[record]},
     {active:true, plan, noise, direction:'max', text:''});
 }
+
+test('a speaker search returns an excerpt, conversation or whole meeting at the requested scope', () => {
+  for (const [noun, id] of [['clip','answer'], ['recording','answer'], ['conversation','chapter'],
+    ['meeting','whole'], ['whole meeting','whole'], ['all meetings','whole']]) {
+    const plan = parseLocal(noun + ' with speaker B')!;
+    assert.deepEqual(search(plan).detail('M1')!.hits.map(hit => hit.id), [id]);
+  }
+});
 
 test('AMI topics prefer verified labels and use the linked annotation for unlabeled speech', () => {
   const meeting = {...record, entries:[], links:[], units:[

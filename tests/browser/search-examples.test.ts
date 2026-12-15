@@ -41,6 +41,20 @@ test('a new topic or slow-speech request produces only its own criteria', () => 
   assert.deepEqual(parseLocal('Clips about slow speech'), {...fresh(), topic:'slow speech'});
 });
 
+test('recording and clip searches use the same topic, noise cutoff and event filters', () => {
+  for (const noun of ['recording', 'recordings', 'clip', 'clips']) {
+    assert.deepEqual(parseLocal(noun), fresh());
+    const noisy = NoiseQuery.noiseRequest('Noisy ' + noun + ' talking about a tree', 3)!;
+    assert.equal(noisy.threshold, 3);
+    assert.equal(noisy.direction, 'max');
+    assert.deepEqual(parseLocal(noisy.text), {...fresh(), topic:'tree'});
+    assert.deepEqual(parseLocal(noun + ' with laughter'), fresh('laughter'));
+    assert.deepEqual(parseLocal(noun + ' with overlapping speech'),
+      {...fresh('overlap'), rules:[{field:'speakers', op:'gte', value:2}]});
+  }
+  assert.deepEqual(parseLocal('clips about field recordings'), {...fresh(), topic:'field recordings'});
+});
+
 test('built-in filters select the requested measurements and result scopes', () => {
   assert.deepEqual(parseLocal('High pitched'), {...fresh(), rules:[presets.highPitch]});
   assert.deepEqual(parseLocal('Quiet speaking'), {...fresh(), rules:[presets.quiet]});

@@ -73,7 +73,7 @@ export function parseLaughter(input: string): Plan | null {
   // Only accept complete event requests here. A subject such as "talking about
   // laughter" and mixed or negated conditions need the ordinary intent parser.
   const rest = query.replace(laugh, ' ').replace(/\b(?:one|a) (?:person|speaker|participant)\b/g, ' ')
-    .replace(/\b(?:find|show|play|search|me|for|all|the|a|an|instances?|occurrences?|sounds?|clips?|passages?|excerpts?|moments?|where|when|of|with|by|from|there|is|are|was|were|does|did|someone|somebody|people|anyone|lasting|please)\b/g, ' ');
+    .replace(/\b(?:find|show|play|search|me|for|all|the|a|an|instances?|occurrences?|sounds?|clips?|recordings?|passages?|excerpts?|moments?|where|when|of|with|by|from|there|is|are|was|were|does|did|someone|somebody|people|anyone|lasting|please)\b/g, ' ');
   return rest.trim() ? null : plan;
 }
 
@@ -99,7 +99,7 @@ export function parseOverlap(input: string): Plan | null {
     query = query.replace(limit.text, ' ');
   }
   // Reject unrecognized constraints rather than returning broader matches.
-  const rest = query.replace(/\b(?:overlaps?|overlapped|overlapping|simultaneously|simultaneous|crosstalk|talking|talk|talks|speaking|speak|spoke|speech|at|the|same|time|once|each|other|over|one|another|speaker[s]?|people|voices?|participants?|find|show|me|all|where|when|there|is|are|in|this|meeting|passages?|regions?|moments?|with|of|for|that|lasting|please|who|was|were|happens?|happened|does|occur[s]?|did|they|search|audio|times?|talked|both)\b/g, ' ').trim();
+  const rest = query.replace(/\b(?:overlaps?|overlapped|overlapping|simultaneously|simultaneous|crosstalk|talking|talk|talks|speaking|speak|spoke|speech|at|the|same|time|once|each|other|over|one|another|speaker[s]?|people|voices?|participants?|find|show|me|all|where|when|there|is|are|in|this|meeting|clips?|recordings?|passages?|regions?|moments?|with|of|for|that|lasting|please|who|was|were|happens?|happened|does|occur[s]?|did|they|search|audio|times?|talked|both)\b/g, ' ').trim();
   if (rest) return null;
   return plan;
 }

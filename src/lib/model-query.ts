@@ -28,7 +28,7 @@ ${catalog}
 
 Use "high" with gte and "low" with lte for qualitative cutoffs. The application resolves them from the catalog. For explicit quantities use the requested number in the field's unit and preserve strict or inclusive bounds. MOS values are predicted scores from 1 to 5; a higher score is better on each dimension.
 Set topic to the subject or communicative act in the user's own words, excluding the delivery instructions and introductory articles. Use an empty topic for unrestricted content. A property mentioned only as a subject contributes no measurement rule.
-Default to excerpt. Use conversation for a discussion interval, meeting for a whole meeting, laughter for audible laughter, and overlap for simultaneous voices (speakers gte the requested number, two by default). Set speaker only for an explicitly named participant A/B/C/D. A person performing an action does not imply exclusive speech.
+Default to excerpt. “Clip” and “recording” both request an excerpt, including a complete LibriSpeech utterance. Use conversation for a discussion interval, meeting for a whole meeting, laughter for audible laughter, and overlap for simultaneous voices (speakers gte the requested number, two by default). Set speaker only for an explicitly named participant A/B/C/D. A person performing an action does not imply exclusive speech.
 Return an empty rules array for a topic-only search. If a requested condition is ambiguous or cannot be expressed by these filters, explain it briefly in issue. Otherwise issue is empty. Return only JSON matching this schema:
 ${JSON.stringify(schema)}`;
 

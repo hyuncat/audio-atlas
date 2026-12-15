@@ -15,13 +15,14 @@ export class MeetingNoteFilters {
   constructor(private readonly params: URLSearchParams, phrase: string) {
     const noise = NoiseQuery.noiseRequest(phrase, 'preset');
     const text = noise?.text ?? phrase;
-    const parsed = params.has('filters') ? validatePlan(JSON.parse(params.get('filters')!)) : text && parseLocal(text);
+    const parsed = params.has('filters') ? validatePlan(JSON.parse(params.get('filters')!))
+      : parseLocal(noise?.threshold === null ? phrase : text);
     this.text = parsed ? '' : text;
     this.plan = parsed || {...fresh(), topic:this.text.length <= 160 ? this.text : ''};
     const saved = NoiseQuery.saved(params);
     this.noise = saved.threshold ?? noise?.threshold ?? null;
     this.direction = saved.threshold === null && noise ? noise.direction : saved.direction;
-    this.active = Boolean(this.plan.scope !== 'excerpt' || this.plan.rules.length || this.plan.speaker || this.plan.topic || this.text || this.noise !== null);
+    this.active = Boolean(parsed || this.text || this.noise !== null);
     this.reflect = filterPanel((plan, noise) => {
       const url = this.page;
       if (plan.scope !== 'excerpt' || plan.speaker || plan.topic || plan.rules.length)
@@ -90,7 +91,7 @@ export class MeetingNoteFilters {
   }
 
   request(params: URLSearchParams) {
-    params.set('filters', JSON.stringify(this.plan));
+    if (this.active) params.set('filters', JSON.stringify(this.plan));
     if (this.text) params.set('q',this.text);
     if (this.noise !== null) {
       params.set('noiseMos',String(this.noise));
